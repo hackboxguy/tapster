@@ -93,9 +93,11 @@ static void collect(void)
 {
     uint8_t buf[64];
     int n;
-    while ((n = core_take_report(buf, sizeof(buf))) > 0)
+    while ((n = core_take_report(buf, sizeof(buf))) > 0) {
         for (int i = 0; i < n && nmsgs < MAXMSG; i++)
             memcpy(msgs[nmsgs++], &buf[i * 8], 8);
+        core_report_sent(now_us + 300); // pretend the host polls 300 us later
+    }
 }
 
 static void run_us(uint64_t dur)
@@ -229,6 +231,31 @@ static void test_late_first_edge(void)
     }
 }
 
+static void test_time_tx(void)
+{
+    printf("test_time_tx\n");
+    reset(C_OFF);
+    run_us(1000);
+    uint64_t t_send = now_us;
+    send(TP_CMD_TIME, 33, NULL, 0);
+    run_us(1000);
+    int resp = -1, tx = -1;
+    for (int i = 0; i < nmsgs; i++) {
+        if (msgs[i][0] == TP_RESPONSE(TP_CMD_TIME) && msgs[i][1] == 33)
+            resp = i;
+        if (msgs[i][0] == TP_EV_TIME_TX && msgs[i][1] == 33)
+            tx = i;
+    }
+    CHECK(resp >= 0 && tx > resp, "TIME resp %d, TIME_TX %d", resp, tx);
+    if (tx >= 0)
+        CHECK(tp_get_u32(&msgs[tx][4]) == (uint32_t)(t_send + 300), "TIME_TX time %u",
+              tp_get_u32(&msgs[tx][4]));
+    int extra = 0;
+    for (int i = 0; i < nmsgs; i++)
+        extra += msgs[i][0] == TP_EV_TIME_TX;
+    CHECK(extra == 1, "%d TIME_TX events", extra);
+}
+
 static void test_abort_and_limits(void)
 {
     printf("test_abort_and_limits\n");
@@ -348,6 +375,7 @@ int main(void)
     test_info();
     test_pulse_train();
     test_late_first_edge();
+    test_time_tx();
     test_abort_and_limits();
     test_probe_mirror();
     init_case("from PLAYING", C_PLAYING, 0, 0);

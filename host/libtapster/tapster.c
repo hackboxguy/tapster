@@ -347,6 +347,114 @@ int tapster_time(tapster_t *t, uint64_t *dev_us, uint64_t *t1, uint64_t *t2)
     return TAPSTER_OK;
 }
 
+int tapster_time_sample(tapster_t *t, uint64_t *dev_us, uint64_t *t1, uint64_t *t2,
+                        int *precise)
+{
+    uint64_t handled;
+    int e = tapster_time(t, &handled, t1, t2);
+    if (e)
+        return e;
+    uint8_t seq = t->seq;
+    *dev_us = handled;
+    *precise = 0;
+    // TIME_TX follows on the next IN poll (1 ms). Older firmware never sends
+    // it: give up after a short wait and keep the midpoint sample.
+    uint64_t deadline = tapster_host_ns() + 20000000u;
+    for (;;) {
+        // look in the queue first
+        for (int i = t->evq_tail; i != t->evq_head; i = (i + 1) % EVQ_LEN) {
+            uint8_t *m = t->evq[i];
+            if (m[0] == TP_EV_TIME_TX && m[1] == seq) {
+                uint32_t tx32 = tp_get_u32(&m[4]);
+                *dev_us = handled + (uint32_t)(tx32 - (uint32_t)handled);
+                *precise = 1;
+                m[0] = 0xFF; // consumed (skipped by tapster_next_event)
+                return TAPSTER_OK;
+            }
+        }
+        int64_t left = (int64_t)(deadline - tapster_host_ns()) / 1000000;
+        if (left <= 0)
+            return TAPSTER_OK;
+        int g = read_report(t, (int)left, 0, 0, NULL);
+        if (g < 0)
+            return g;
+    }
+}
+
+static int cmp_dbl(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y;
+}
+
+int tapster_clock_sync(tapster_t *t, int samples, tapster_clock_t *clk, int update)
+{
+    if (samples < 4)
+        samples = 4;
+    double *d = calloc((size_t)samples, sizeof(double));
+    if (!d)
+        return TAPSTER_E_ARG;
+    // d = host_ns - dev_us * 1000, relative to the first sample (fits a double)
+    uint64_t dev0 = 0, host0 = 0;
+    double best = 1e300, best_rtt = 1e300;
+    uint64_t best_dev = 0;
+    int n = 0, precise_all = 1;
+    for (int i = 0; i < samples; i++) {
+        uint64_t dev, t1, t2;
+        int precise;
+        int e = tapster_time_sample(t, &dev, &t1, &t2, &precise);
+        if (e) {
+            free(d);
+            return e;
+        }
+        if (!precise)
+            precise_all = 0;
+        uint64_t host = precise ? t2 : t1 + (t2 - t1) / 2;
+        if (n == 0) {
+            dev0 = dev;
+            host0 = host;
+        }
+        double v = (double)(int64_t)(host - host0) - (double)(int64_t)(dev - dev0) * 1000.0;
+        double rtt = (double)(t2 - t1) / 1000.0;
+        if (rtt < best_rtt)
+            best_rtt = rtt;
+        // precise: lower envelope; midpoint: fastest round trip
+        if (precise ? v < best : rtt <= best_rtt) {
+            best = v;
+            best_dev = dev;
+        }
+        d[n++] = v;
+    }
+    qsort(d, (size_t)n, sizeof(double), cmp_dbl);
+    double spread = (d[n / 10] - d[0]) / 1000.0;
+    free(d);
+
+    uint64_t ref_dev = best_dev;
+    uint64_t ref_host = host0 + (uint64_t)((int64_t)(ref_dev - dev0) * 1000 + (int64_t)best);
+    if (update && clk->samples > 0 && ref_dev > clk->ref_dev_us + 1000000u) {
+        // drift: how far the new reference is from the old line
+        double el_us = (double)(ref_dev - clk->ref_dev_us);
+        double host_el_ns = (double)(int64_t)(ref_host - clk->ref_host_ns);
+        clk->drift_ppm = (host_el_ns / 1000.0 - el_us) / el_us * -1e6;
+    } else if (!update) {
+        clk->drift_ppm = 0;
+    }
+    clk->ref_dev_us = ref_dev;
+    clk->ref_host_ns = ref_host;
+    clk->spread_us = spread;
+    clk->min_rtt_us = best_rtt;
+    clk->samples = n;
+    clk->precise = precise_all;
+    return TAPSTER_OK;
+}
+
+uint64_t tapster_clock_to_host_ns(const tapster_clock_t *clk, uint32_t dev_us32)
+{
+    int64_t dd = (int32_t)(dev_us32 - (uint32_t)clk->ref_dev_us); // +-35 min
+    double ns = (double)dd * 1000.0 * (1.0 - clk->drift_ppm * 1e-6);
+    return clk->ref_host_ns + (uint64_t)(int64_t)ns;
+}
+
 int tapster_set_limits(tapster_t *t, uint16_t max_press_ms)
 {
     uint8_t a[2];
@@ -483,9 +591,12 @@ int tapster_next_event(tapster_t *t, tapster_event_t *ev, int timeout_ms)
 {
     uint64_t deadline = tapster_host_ns() + (uint64_t)(timeout_ms < 0 ? 0 : timeout_ms) * 1000000u;
     for (;;) {
-        if (t->evq_tail != t->evq_head) {
-            decode_event(t->evq[t->evq_tail], ev);
+        while (t->evq_tail != t->evq_head) {
+            const uint8_t *m = t->evq[t->evq_tail];
             t->evq_tail = (t->evq_tail + 1) % EVQ_LEN;
+            if (m[0] == 0xFF || m[0] == TP_EV_TIME_TX)
+                continue; // consumed by / meant for tapster_time_sample
+            decode_event(m, ev);
             return TAPSTER_OK;
         }
         int wait = -1;

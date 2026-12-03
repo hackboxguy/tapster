@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "tapster.h"
 
@@ -17,6 +18,9 @@ static double width_ms = 25, period_ms = 100;
 static int count = 1;
 static int timeout_s = 20;
 static int quiet;
+static int host_time;
+static int sync_samples = 200;
+static double drift_s = 0;
 
 static void usage(void)
 {
@@ -32,6 +36,9 @@ static void usage(void)
          "  level <pulse|on|play> <0|1>  set a tip signal by hand (debug)\n"
          "  probe <off|mirror N|low|high>  scope probe output\n"
          "  time                       read the device clock (round trip)\n"
+         "  sync                       sync the device clock to CLOCK_MONOTONIC and\n"
+         "                             print offset quality (--drift-s=S: resync\n"
+         "                             after S seconds to measure drift)\n"
          "  bootloader                 reboot into the UF2 bootloader (tips are\n"
          "                             switched off first)\n"
          "\n"
@@ -42,6 +49,10 @@ static void usage(void)
          "  -p, --period-ms=MS         pulse period (default 100)\n"
          "  -n, --count=N              pulses, 1..255, 0 = until abort (default 1)\n"
          "      --timeout=S            init / tap timeout (default 20)\n"
+         "  -H, --host-time            tap: print edges in host CLOCK_MONOTONIC\n"
+         "                             seconds (synced before and after the run)\n"
+         "      --samples=N            TIME exchanges per sync (default 200)\n"
+         "      --drift-s=S            sync: resync after S seconds\n"
          "  -q, --quiet                less output\n");
 }
 
@@ -107,7 +118,7 @@ static int cmd_info(tapster_t *t)
     static const char *variants[] = {"?", "rp2040-zero", "digispark-attiny85"};
     static const char *feats[] = {"edge-timestamps", "time-sync", "multi-tip", "sequence",
                                   "probe-out", "capture-int", "capture-mcu-pulse", "tip-power",
-                                  "photodiode", "bootloader-cmd", "tip-readback"};
+                                  "photodiode", "bootloader-cmd", "tip-readback", "time-tx"};
     printf("variant:   %s (%d)\n", c.variant < 3 ? variants[c.variant] : "?", c.variant);
     printf("firmware:  %d.%d.%d (build %d)\n", c.fw_major, c.fw_minor, c.fw_patch, c.fw_build);
     printf("protocol:  %d.%d, %d-byte reports\n", c.proto_major, c.proto_minor, c.report_size);
@@ -155,11 +166,60 @@ static int cmd_init(tapster_t *t)
     return (ok & tips) == tips ? 0 : 2;
 }
 
+static void print_clock(const tapster_clock_t *c)
+{
+    printf("sync: %d samples, %s, min round trip %.3f ms, spread %.1f us",
+           c->samples, c->precise ? "TIME_TX (precise)" : "midpoint (+-0.5 ms)",
+           c->min_rtt_us / 1000.0, c->spread_us);
+    if (c->drift_ppm != 0)
+        printf(", drift %+.2f ppm", c->drift_ppm);
+    printf("\n");
+}
+
+static int cmd_sync(tapster_t *t)
+{
+    tapster_clock_t c = {0};
+    int e = tapster_clock_sync(t, sync_samples, &c, 0);
+    if (e)
+        return fail("sync", e);
+    print_clock(&c);
+    printf("device %llu us == host %.6f s\n", (unsigned long long)c.ref_dev_us,
+           c.ref_host_ns / 1e9);
+    if (drift_s > 0) {
+        struct timespec ts = {(time_t)drift_s, (long)((drift_s - (time_t)drift_s) * 1e9)};
+        nanosleep(&ts, NULL);
+        tapster_clock_t old = c;
+        if ((e = tapster_clock_sync(t, sync_samples, &c, 1)))
+            return fail("sync", e);
+        double err = ((double)(int64_t)(tapster_clock_to_host_ns(&old, (uint32_t)c.ref_dev_us) -
+                                        c.ref_host_ns)) / 1000.0;
+        print_clock(&c);
+        printf("without drift correction the old sync would be off by %.1f us after %.1f s\n",
+               err, drift_s);
+    }
+    return 0;
+}
+
+typedef struct { uint8_t tip, level; uint32_t dev_us; } edge_t;
+
 static int cmd_tap(tapster_t *t)
 {
     uint8_t seq;
+    tapster_clock_t clk = {0};
+    edge_t *edges = NULL;
+    int nedges = 0;
     if (count < 0 || count > 255)
         return fail("tap", TAPSTER_E_ARG);
+    if (host_time) {
+        if (count == 0)
+            return fail("--host-time needs a bounded --count", TAPSTER_E_ARG);
+        int e = tapster_clock_sync(t, sync_samples, &clk, 0);
+        if (e)
+            return fail("sync", e);
+        edges = calloc((size_t)count * 2 * 8, sizeof(edge_t));
+        if (!edges)
+            return 1;
+    }
     int e = tapster_pulse(t, tips, (uint32_t)(width_ms * 1000 + 0.5),
                           (uint32_t)(period_ms * 1000 + 0.5), (uint8_t)count, &seq);
     if (e)
@@ -177,7 +237,10 @@ static int cmd_tap(tapster_t *t)
             return fail("waiting for pulses", e);
         if (ev.seq != seq)
             continue;
-        if (ev.type == TP_EV_EDGE && !quiet) {
+        if (ev.type == TP_EV_EDGE && host_time) {
+            if (nedges < count * 2 * 8)
+                edges[nedges++] = (edge_t){ev.u.edge.tip, ev.u.edge.level, ev.u.edge.time_us};
+        } else if (ev.type == TP_EV_EDGE && !quiet) {
             if (!have_first) {
                 first = ev.u.edge.time_us;
                 have_first = 1;
@@ -186,6 +249,18 @@ static int cmd_tap(tapster_t *t)
                    ev.u.edge.level ? "down" : "up  ", ev.u.edge.time_us,
                    (uint32_t)(ev.u.edge.time_us - first) / 1000.0);
         } else if (ev.type == TP_EV_PULSE_DONE) {
+            if (host_time) {
+                // second sync: corrects drift over the run
+                tapster_clock_t c2 = clk;
+                if (tapster_clock_sync(t, sync_samples, &c2, 1) == 0)
+                    clk = c2;
+                if (!quiet)
+                    print_clock(&clk);
+                for (int i = 0; i < nedges; i++)
+                    printf("tip %d %s host=%.6f\n", edges[i].tip, edges[i].level ? "down" : "up  ",
+                           tapster_clock_to_host_ns(&clk, edges[i].dev_us) / 1e9);
+                free(edges);
+            }
             printf("done: %d pulse(s)\n", ev.u.pulse_done.pulses);
             return 0;
         }
@@ -208,9 +283,10 @@ int main(int argc, char **argv)
         {"device", required_argument, 0, 'd'}, {"tips", required_argument, 0, 't'},
         {"width-ms", required_argument, 0, 'w'}, {"period-ms", required_argument, 0, 'p'},
         {"count", required_argument, 0, 'n'}, {"timeout", required_argument, 0, 'T'},
-        {"quiet", no_argument, 0, 'q'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
+        {"quiet", no_argument, 0, 'q'}, {"host-time", no_argument, 0, 'H'},
+        {"samples", required_argument, 0, 'S'}, {"drift-s", required_argument, 0, 'D'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
     int c;
-    while ((c = getopt_long(argc, argv, "d:t:w:p:n:qh", opts, NULL)) != -1) {
+    while ((c = getopt_long(argc, argv, "d:t:w:p:n:qhH", opts, NULL)) != -1) {
         switch (c) {
         case 'd': device = optarg; break;
         case 't':
@@ -224,6 +300,9 @@ int main(int argc, char **argv)
         case 'n': count = atoi(optarg); break;
         case 'T': timeout_s = atoi(optarg); break;
         case 'q': quiet = 1; break;
+        case 'H': host_time = 1; break;
+        case 'S': sync_samples = atoi(optarg); break;
+        case 'D': drift_s = atof(optarg); break;
         default: usage(); return c == 'h' ? 0 : 1;
         }
     }
@@ -274,6 +353,8 @@ int main(int argc, char **argv)
         else
             e = TAPSTER_E_ARG;
         rc = e ? fail("probe", e) : 0;
+    } else if (!strcmp(cmd, "sync")) {
+        rc = cmd_sync(t);
     } else if (!strcmp(cmd, "time")) {
         rc = cmd_time(t);
     } else if (!strcmp(cmd, "bootloader")) {

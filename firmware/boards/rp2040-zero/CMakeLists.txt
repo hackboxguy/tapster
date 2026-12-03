@@ -38,5 +38,6 @@ target_link_libraries(tapster-rp2040-zero
     hardware_watchdog
     hardware_sync
     tinyusb_device
+    pico_bootsel_via_double_reset   # RESET pressed twice quickly -> UF2 bootloader
 )
 pico_add_extra_outputs(tapster-rp2040-zero)

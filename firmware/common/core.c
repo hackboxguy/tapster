@@ -83,6 +83,7 @@ static uint8_t init_mask, init_seq;
 static uint8_t  reboot_state; // 0 none, 1 disarming, 2 waiting
 static uint64_t reboot_t;
 static uint8_t  reboot_disarm;
+static int16_t  time_seq_inflight = -1; // TIME response in the report being sent
 
 // ---- Helpers ---------------------------------------------------------------
 
@@ -751,11 +752,23 @@ int core_take_report(uint8_t *buf, size_t size)
     }
     while (q_tail != q_head && (size_t)(n + 1) * TP_MSG_SIZE <= size) {
         memcpy(&buf[n * TP_MSG_SIZE], queue[q_tail], TP_MSG_SIZE);
+        if (queue[q_tail][0] == TP_RESPONSE(TP_CMD_TIME))
+            time_seq_inflight = queue[q_tail][1];
         q_tail = (uint16_t)((q_tail + 1) % QUEUE_LEN);
         n++;
     }
     hal_irq_restore(s);
     return n;
+}
+
+void core_report_sent(uint64_t t_us)
+{
+    if (time_seq_inflight < 0)
+        return;
+    uint8_t m[TP_MSG_SIZE] = {TP_EV_TIME_TX, (uint8_t)time_seq_inflight};
+    tp_put_u32(&m[4], (uint32_t)t_us);
+    time_seq_inflight = -1;
+    q_push(m); // not maskable: it completes the TIME exchange
 }
 
 void core_usb_lost(bool full)

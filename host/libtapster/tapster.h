@@ -107,6 +107,35 @@ int tapster_set_level(tapster_t *t, uint8_t tips, uint8_t signal, uint8_t level)
 int tapster_set_probe(tapster_t *t, uint8_t mode, uint8_t arg);
 int tapster_bootloader(tapster_t *t);
 
+// ---- Clock sync -------------------------------------------------------------
+// Maps device microseconds (EDGE timestamps) to the host CLOCK_MONOTONIC.
+// With TIME_TX (rp2040) the offset is the lower envelope of
+// host_receive - device_send over many TIME exchanges (error ~ the minimum
+// USB->user-space latency, typically < 0.1 ms); otherwise the midpoint of
+// the fastest round trip (error up to ~0.5 ms).
+typedef struct {
+    uint64_t ref_dev_us;    // device time of the reference point
+    uint64_t ref_host_ns;   // host time at the same instant
+    double   drift_ppm;     // device clock rate error vs host (+ = device fast)
+    double   spread_us;     // quality: 10th percentile - min of the samples
+    double   min_rtt_us;
+    int      samples;
+    int      precise;       // 1 = TIME_TX method, 0 = midpoint
+} tapster_clock_t;
+
+// One sample: device time (64-bit) at which the reply left the device (TIME_TX,
+// *precise = 1) or when TIME was handled (*precise = 0), plus host times.
+int tapster_time_sample(tapster_t *t, uint64_t *dev_us, uint64_t *host_t1_ns,
+                        uint64_t *host_t2_ns, int *precise);
+
+// Sync from `samples` TIME exchanges (~2-3 ms each). A clock that already
+// holds a sync taken earlier is updated instead and gets a drift estimate.
+int tapster_clock_sync(tapster_t *t, int samples, tapster_clock_t *clk, int update);
+
+// Device time -> host CLOCK_MONOTONIC ns. dev_us32 is a 32-bit EDGE
+// timestamp (extended relative to the reference point, valid +-35 min).
+uint64_t tapster_clock_to_host_ns(const tapster_clock_t *clk, uint32_t dev_us32);
+
 // Next asynchronous event. timeout_ms < 0 = wait forever.
 int tapster_next_event(tapster_t *t, tapster_event_t *ev, int timeout_ms);
 

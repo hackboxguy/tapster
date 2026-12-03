@@ -16,7 +16,7 @@
 #include "hal.h"
 
 #define FW_MAJOR 0
-#define FW_MINOR 1
+#define FW_MINOR 2
 #define FW_PATCH 0
 
 #define PIN_PROBE 15
@@ -33,7 +33,7 @@ static const tp_board_t board = {
     .probe_pin   = PIN_PROBE,
     .report_size = 64,
     .features    = TP_FEAT_EDGE_TIMESTAMPS | TP_FEAT_TIME_SYNC | TP_FEAT_PROBE_OUT |
-                   TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK,
+                   TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK | TP_FEAT_TIME_TX,
     .fw_major    = FW_MAJOR,
     .fw_minor    = FW_MINOR,
     .fw_patch    = FW_PATCH,
@@ -131,6 +131,14 @@ uint16_t tud_hid_get_report_cb(uint8_t instance, uint8_t report_id, hid_report_t
     (void)buf;
     (void)reqlen;
     return 0;
+}
+
+void tud_hid_report_complete_cb(uint8_t instance, const uint8_t *report, uint16_t len)
+{
+    (void)instance;
+    (void)report;
+    (void)len;
+    core_report_sent(time_us_64());
 }
 
 void tud_umount_cb(void) { core_usb_lost(true); }

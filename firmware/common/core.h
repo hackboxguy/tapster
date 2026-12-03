@@ -47,6 +47,11 @@ void core_poll(void);
 // zero padded). Returns the number of messages packed (0 = nothing to send).
 int core_take_report(uint8_t *buf, size_t size);
 
+// The report last returned by core_take_report() has been delivered to the
+// host (USB IN transfer complete) at device time t_us. Boards that can tell
+// set TP_FEAT_TIME_TX; this then emits TIME_TX for a TIME response in it.
+void core_report_sent(uint64_t t_us);
+
 // USB bus reset / unmount (full = true): release everything, drop the queue.
 // USB suspend (full = false): stop only open-ended activity — endless pulse
 // trains and manually held PULSE lines; bounded trains and TIP_INIT finish.

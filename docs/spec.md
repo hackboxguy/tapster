@@ -343,6 +343,7 @@ duration is quantised. `count` = number of pulses (1–255); `0` = repeat until
 | `0xC3` | `PULSE_DONE` | tip_mask u8, pulses u16 |
 | `0xC4` | `SAFETY` | tip_mask u8, reason u8 (max press, USB suspend/reset, watchdog) |
 | `0xC5` | `OVERFLOW` | lost u16 — event queue overflowed |
+| `0xC6` | `TIME_TX` | seq = the `TIME` command's seq; device time u32 at [4..7] when the report carrying the `TIME` reply completed its USB IN transfer (feature bit 11 `TIME_TX`; not maskable) |
 
 `EDGE` and `CAPTURE` carry the low 32 bits of device time (wraps after ~71
 minutes); the host extends them using the latest `TIME` reply. Events are
@@ -396,6 +397,36 @@ The host repeatedly sends `TIME`, recording host time `t1` before sending and
 - Re-sync before every measurement burst and at least once per second during
   one.
 - Expected uncertainty: full-speed ≈ ±0.5 ms; low-speed to be measured.
+
+**Precise method (`TIME_TX`, rp2040):** after the `TIME` reply has been
+delivered, the device sends `TIME_TX` with the device time at which the USB
+IN transfer completed. The host records `t2` when `read()` returns that
+report, so `t2 − tx` is only the host's USB→user-space latency (always ≥ 0).
+The minimum of `t2 − tx` over ~200 samples gives the offset; a second sync
+after the run gives the drift (libtapster `tapster_clock_sync(…, update=1)`).
+
+Measured (Pi4, hidapi 0.13): spread of the best 10 % of samples 10–30 µs,
+repeat syncs within ±40 µs, RP2040 drift +23…+33 ppm (0.36 ms after 10 s
+uncorrected).
+
+**Two hosts** (tapster on one machine, display under test on another):
+`tools/netclock.py` measures the CLOCK_MONOTONIC offset between them over
+UDP (fastest 5 % of round trips; ~100 µs RTT and a few µs scatter on wired
+Ethernet). `tools/evlog.py` logs evdev touches in CLOCK_MONOTONIC.
+
+### 7.1a First results (display-pi4, himax-touchscreen, 2026-12-03)
+
+80 ms taps, tapster on clicker-pi4, touches read on display-pi4:
+
+| Period | Taps | tip down → `BTN_TOUCH 1` | tip up → `BTN_TOUCH 0` |
+|---|---|---|---|
+| 1000.0 ms | 20/20 | 37.5–38.2 ms (σ 0.23) | 15.7–16.4 ms |
+| 1003.7 ms | 40/40 | 30.4–38.8 ms, mean 34.4 (σ 2.4) | 13.9–22.3 ms |
+
+The panel scans at ~120 Hz: a period that is a whole number of scans
+(1000 ms) phase-locks the taps to the scan and hides its 8.3 ms
+quantisation. **Use a period that is not a multiple of the scan period**
+(or random jitter) for representative latency statistics.
 
 ### 7.2 Mode A — device-only latency (µs)
 
@@ -514,12 +545,16 @@ sudo tools/install-udev.sh                                  # once per host
 sudo tools/flash-rp2040.sh                                  # board in BOOTSEL / after `tapsterctl bootloader`
 ```
 
+Entering the bootloader: `tapsterctl bootloader` (switches armed tips off
+first), or press RESET twice within 200 ms (`pico_bootsel_via_double_reset`),
+or hold BOOT while plugging in.
+
 ## 10. Milestones
 
 | # | Deliverable |
 |---|---|
 | M1 | rp2040-zero single tip: `GET_INFO`, `TIP_INIT`, `PULSE`, `ABORT`, `EDGE`, safety; `tapsterctl info/init/tap` on Linux |
-| M2 | `TIME` + clock sync; `tapsterctl latency` mode B (evdev) and mode A (INT); cross-check against the Rigol |
+| M2 | `TIME` + `TIME_TX` clock sync (done, see §7.1a); `tapsterctl latency` mode B (evdev) and mode A (INT); cross-check against the Rigol |
 | M3 | digispark-attiny85 lite firmware; measure its sync accuracy |
 | M4 | multi-tip (5), sequences, `MCU_PULSE` readback; carrier board |
 | M5 | Android library + demo app; Windows build of libtapster/tapsterctl |

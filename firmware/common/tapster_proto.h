@@ -67,6 +67,8 @@ enum {
     TP_EV_PULSE_DONE  = 0xC3, // [2] tips, [3..4] pulses
     TP_EV_SAFETY      = 0xC4, // [2] tips, [3] reason
     TP_EV_OVERFLOW    = 0xC5, // [2..3] lost messages
+    TP_EV_TIME_TX     = 0xC6, // seq = TIME's seq, [4..7] device time u32 when the
+                              // report carrying the TIME response reached the host
 };
 
 // SET_EVENTS mask bits (default: all on)
@@ -110,6 +112,7 @@ enum {
 #define TP_FEAT_PHOTODIODE        (1u << 8)
 #define TP_FEAT_BOOTLOADER_CMD    (1u << 9)
 #define TP_FEAT_TIP_READBACK      (1u << 10) // TIP_INIT verifies via MCU_PULSE
+#define TP_FEAT_TIME_TX           (1u << 11) // TIME is followed by TIME_TX
 
 // GET_INFO page 3+n: per-tip signal flags
 #define TP_TIPSIG_PULSE     (1u << 0)
