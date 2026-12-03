@@ -187,6 +187,10 @@ new board files; the protocol does not change.
 
 ### 4.1 rp2040-zero pin map
 
+The RP2040-Zero exposes 20 GPIOs on its edge (GP0–GP15, GP26–GP29); GP16
+drives the on-board LED and the remaining GPIOs are only on unlabelled
+underside solder pads. Everything needed for one tip uses edge pins.
+
 Chosen so all PULSE lines are adjacent (simultaneous multi-tip in one register
 write) and the single-tip wiring never changes when tips are added.
 
@@ -195,7 +199,7 @@ write) and the single-tip wiring never changes when tips are added.
 | PULSE | **GP0** | GP1–GP4 | push-pull, 1 kΩ series |
 | ON | **GP5** | GP6–GP9 | open-drain |
 | PLAY | **GP10** | GP11–GP14 | open-drain |
-| MCU_PULSE | **GP17** (pad) | GP18–GP21 | input |
+| MCU_PULSE | **GP29** | underside pads (carrier board) | input; GP29 also ADC3 |
 | PROBE out | **GP15** | | scope trigger (was Pi GPIO7) |
 | INT in | **GP26** | | touch controller interrupt (was Pi GPIO17) |
 | Photodiode | GP27 (ADC1) | | future |
@@ -203,7 +207,7 @@ write) and the single-tip wiring never changes when tips are added.
 | Status LED | GP16 | | on-board WS2812 |
 
 **Interim wiring with the existing BSS138 level-converter board:** LV → 3V3,
-HV → 5V, GND → GND, LV1/2/3/4 → GP0/GP5/GP10/GP17, HV1/2/3/4 → PULSE (via
+HV → 5V, GND → GND, LV1/2/3/4 → GP0/GP5/GP10/GP29, HV1/2/3/4 → PULSE (via
 1 kΩ) / ON / PLAY / MCU_PULSE (the BSS138 channel also works in the 5 V → 3.3 V
 direction). The BSS138 channels behave exactly like a button on the 5 V side, so
 they are the right part for ON/PLAY. Known artefact: the converter's pull-ups
