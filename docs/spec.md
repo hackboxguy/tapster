@@ -74,8 +74,25 @@ Findings from the modified clicker. Photos:
   | Low | ~227 ms (duty ~37.5 %) |
   | Edges | ≤ 15 µs (limited by roll-mode sampling) |
 
-  So in the modified unit a ~2.75 Hz square wave on MCU_PULSE means "tip
-  powered and in play mode".
+  Pin 5 toggles **only in the PLAYING state** (flat when OFF and when ON but
+  paused). So in the modified unit a ~2.75 Hz square wave on MCU_PULSE means
+  "tip armed".
+- MCU pin map (14-pin, unmarked MCU, no battery on the board):
+
+  | Pin | Function |
+  |---|---|
+  | 1, 2, 12, 13, 14 | 2-digit LED display, multiplexed (~730 Hz, tri-state) |
+  | 3 | not driven (floating; only mains hum on the scope) |
+  | 4 / 11 | +5 V / GND |
+  | **5** | **tap output → R4 → `Q1`** (→ MCU_PULSE in the modified unit) |
+  | 6 | ON button (active-low) |
+  | 7 | PLAY button (active-low) |
+  | 8 | "powered on" heartbeat: high, low ~210 ms every ~1.08 s; starts at ON, unaffected by PLAY |
+  | 9, 10 | low |
+
+  No pin holds a steady "enable" level; the MCU arms the tip circuit in a way
+  not visible on its pins. Reflashing is not an option (unmarked, very likely
+  OTP).
 - Start-up sequence (from bench notes, Pi GPIO14 = ON, GPIO18 = PLAY):
 
   ```
@@ -88,13 +105,38 @@ Findings from the modified clicker. Photos:
   ```
 - Working tap timing: pulse width 20–25 ms, ≥ 80 ms between taps (100 ms "safe").
 
+#### 3.0.1 Button state machine (verified 2026-12-03)
+
+Verified with a Pi4 driving the modified clicker and a second Pi4 reading the
+`himax-touchscreen` events (15/15 pulses in PLAYING detected, 0/12 otherwise):
+
+```
+            ON                  PLAY
+  OFF  ───────────►  ON/paused ───────►  PLAYING  (external PULSE works)
+   ▲                    ▲   ◄──────────     │
+   │                    │       PLAY        │
+   └────────────────────┴───────────────────┘
+                 ON (from either on-state)
+```
+
+- An external PULSE taps **only in PLAYING**. ON + PLAY are therefore
+  mandatory → 3 control wires per tip.
+- Both buttons **toggle**; blind presses can disarm a tip.
+- The dongle supplies the tip's 5 V, so after dongle power-up every tip starts
+  **OFF** → ON, then PLAY is always the right sequence.
+- Touch held time ≈ pulse width − ~10 ms (25 ms → ~17 ms, 100 ms → 84–93 ms,
+  300 ms → ~290 ms), quantised by the controller's ~8.3 ms (120 Hz) scan.
+- Stays armed while PLAYING: no sleep seen in a 15-minute run.
+- Test runs must filter touches by the tip's position: a hand on the panel
+  shows up as extra contacts (seen twice during testing).
+
 ### 3.1 Electrical rules (all variants)
 
 | Signal | Drive mode | Idle | Active | Rule |
 |---|---|---|---|---|
 | PULSE | push-pull, **5 V** | low | high | **1 kΩ in series** (replaces the removed R4; original drive was 5 V through R4). Must be low from power-on: pull-down (100 kΩ) where the driver floats at reset |
 | ON, PLAY | **button-style (open-drain), 5 V tolerant** | released (Hi-Z) | driven low | Never driven high: the physical S1/S2 buttons are still fitted, and pressing one while a driver holds the line high would short it |
-| MCU_PULSE | input | — | — | 5 V signal → divider / 5 V-tolerant buffer for 3.3 V MCUs |
+| MCU_PULSE | input | — | — | 5 V signal → divider / 5 V-tolerant buffer for 3.3 V MCUs. **Recommended** (armed detection, §5.4 `TIP_INIT`) |
 | 5 V | — | — | — | From dongle VBUS; later via a switchable, current-limited load switch |
 
 ### 3.2 Tip harness (6-pin, all variants)
@@ -106,16 +148,17 @@ Findings from the modified clicker. Photos:
 | 3 | PULSE |
 | 4 | ON |
 | 5 | PLAY |
-| 6 | MCU_PULSE (optional) |
+| 6 | MCU_PULSE (recommended) |
 
 ### 3.3 Open measurements (to be filled in)
 
 - [x] MCU-side pad of R4 (MCU pin 5): 0/5 V push-pull, ~363 ms period, ~136 ms high → MCU runs at 5 V
 - [ ] Idle voltage of ON (green) / PLAY (blue) with the wires disconnected (expected 5 V pull-up)
 - [ ] Does the pin-5 period follow the clicker's speed setting?
-- [ ] Map the remaining MCU pins (supply, buttons, display, suspected "strobe" to the `L1` step-up)
+- [x] Map the remaining MCU pins (see pin map above; the "strobes" are the display)
 - [ ] `Q1` marking (MOSFET or BJT)
-- [ ] Is ON a toggle (second press = off)?
+- [x] Is ON a toggle? Yes, and so is PLAY (§3.0.1)
+- [x] Does the tip stay armed in long runs? Yes: 30 taps (100 ms) every 30 s over ~15 min, all detected (one overlapped a human touch on the panel); held 84–93 ms
 - [ ] Tip current at 5 V, idle and while tapping
 
 Consequence: **RP2040 GPIOs are not 5 V tolerant**, so 3.3 V variants need a
@@ -160,8 +203,9 @@ write) and the single-tip wiring never changes when tips are added.
 | Status LED | GP16 | | on-board WS2812 |
 
 **Interim wiring with the existing BSS138 level-converter board:** LV → 3V3,
-HV → 5V, GND → GND, LV1/2/3 → GP0/GP5/GP10, HV1/2/3 → PULSE (via 1 kΩ) / ON /
-PLAY. The BSS138 channels behave exactly like a button on the 5 V side, so
+HV → 5V, GND → GND, LV1/2/3/4 → GP0/GP5/GP10/GP17, HV1/2/3/4 → PULSE (via
+1 kΩ) / ON / PLAY / MCU_PULSE (the BSS138 channel also works in the 5 V → 3.3 V
+direction). The BSS138 channels behave exactly like a button on the 5 V side, so
 they are the right part for ON/PLAY. Known artefact: the converter's pull-ups
 hold PULSE high until the firmware runs (~tens of ms) → one stray touch at
 plug-in. Gone with the carrier board.
@@ -255,7 +299,7 @@ byte  0     1     2 … 7
 | `0x04` | `SET_EVENTS` | event_mask u16 | — |
 | `0x05` | `SET_LIMITS` | max_press_ms u16 | — |
 | `0x10` | `TIP_TIMING` | tip_mask u8, press_ms u16, settle_ms u16 | — |
-| `0x11` | `TIP_INIT` | tip_mask u8 | — (then event `INIT_DONE`) |
+| `0x11` | `TIP_INIT` | tip_mask u8 | — (then event `INIT_DONE`; see below) |
 | `0x12` | `TIP_POWER` | tip_mask u8, on u8 | — (only with 5 V switch) |
 | `0x20` | `PULSE` | tip_mask u8, width u16, period u16, count u8 | — |
 | `0x21` | `ABORT` | tip_mask u8 (0 = all) | — |
@@ -271,6 +315,16 @@ byte  0     1     2 … 7
 Edges are generated by a hardware timer with µs accuracy; only the requested
 duration is quantised. `count` = number of pulses (1–255); `0` = repeat until
 `ABORT`. Multiple tips in `tip_mask` switch in the same instant.
+
+**TIP_INIT details** (per tip, using the §3.0.1 state machine):
+
+- With MCU_PULSE: if MCU_PULSE already toggles → armed, done. Otherwise press
+  PLAY, wait `settle_ms`, check; if still flat, press ON, wait, press PLAY,
+  wait, check. A check = edges on MCU_PULSE within ~1 s. Report the result
+  in `INIT_DONE.ok_mask`.
+- Without MCU_PULSE: run ON → PLAY blind; only valid right after the tip was
+  powered (OFF state), e.g. after `TIP_POWER` off/on or dongle power-up.
+  `ok_mask` then means "sequence executed", not "verified".
 
 **SEQ_*** (gestures, multi-tip patterns): `SEQ_STEP` sets tip levels at
 `t_offset` µs from start. Sequences need feature flag `SEQUENCE`.
