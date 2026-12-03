@@ -145,6 +145,37 @@ static const drv_rec_t *driver_trace_find(uint64_t t_ns)
     return NULL;
 }
 
+// ---- Piecewise clock map ----------------------------------------------------
+// The host CLOCK_MONOTONIC rate is slewed by NTP (strongly so shortly after
+// boot), so one drift value per run is not enough: re-sync every few seconds
+// and interpolate between the sync points.
+#define RESYNC_NS   10000000000ull
+#define MAX_ANCHOR  1024
+
+typedef struct { uint64_t dev_us, host_ns; } anchor_t;
+static anchor_t anchors[MAX_ANCHOR];
+static int      nanchor;
+
+static void anchor_add(const tapster_clock_t *c)
+{
+    if (nanchor < MAX_ANCHOR)
+        anchors[nanchor++] = (anchor_t){c->ref_dev_us, c->ref_host_ns};
+}
+
+static uint64_t dev_to_host(const tapster_clock_t *last, uint32_t dev32)
+{
+    if (nanchor < 2)
+        return tapster_clock_to_host_ns(last, dev32);
+    // extend to 64 bit around the first anchor (valid +-35 min)
+    uint64_t d = anchors[0].dev_us + (uint64_t)(int64_t)(int32_t)(dev32 - (uint32_t)anchors[0].dev_us);
+    int k = 0;
+    while (k < nanchor - 2 && d >= anchors[k + 1].dev_us)
+        k++;
+    const anchor_t *a = &anchors[k], *b = &anchors[k + 1];
+    double rate = (double)(int64_t)(b->host_ns - a->host_ns) / (double)(int64_t)(b->dev_us - a->dev_us);
+    return a->host_ns + (uint64_t)(int64_t)((double)(int64_t)(d - a->dev_us) * rate);
+}
+
 static void sleep_ms(double ms)
 {
     struct timespec ts = {(time_t)(ms / 1000), (long)(fmod(ms, 1000.0) * 1e6)};
@@ -215,6 +246,9 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
     int *got = calloc((size_t)o->count, sizeof(int));
     tapster_clock_t clk = {0};
     int e = tapster_clock_sync(t, 200, &clk, 0);
+    nanchor = 0;
+    anchor_add(&clk);
+    uint64_t last_sync = tapster_host_ns();
     if (e) {
         fprintf(stderr, "tapsterctl: sync: %s\n", tapster_strerror(e));
         close(fd);
@@ -276,6 +310,14 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
         }
         double gap = o->gap_ms + o->jitter_ms * (rand() / (double)RAND_MAX);
         sleep_ms(gap);
+        if (tapster_host_ns() - last_sync > RESYNC_NS) {
+            tapster_clock_t c2 = clk;
+            if (tapster_clock_sync(t, 100, &c2, 1) == 0) {
+                clk = c2;
+                anchor_add(&clk);
+            }
+            last_sync = tapster_host_ns();
+        }
         if (o->driver_trace && (i + 1) % 20 == 0)
             driver_trace_read(o->driver_trace, 0); // drain before the ring fills
         if (!o->quiet && (i + 1) % 10 == 0) {
@@ -291,8 +333,10 @@ out:
         driver_trace_read(o->driver_trace, 0);
     {
         tapster_clock_t c2 = clk;
-        if (tapster_clock_sync(t, 200, &c2, 1) == 0)
+        if (tapster_clock_sync(t, 200, &c2, 1) == 0) {
             clk = c2;
+            anchor_add(&clk);
+        }
     }
     close(fd);
 
@@ -315,15 +359,15 @@ out:
     for (int i = 0; i < o->count; i++) {
         if (got[i] != 3)
             continue;
-        uint64_t hd = tapster_clock_to_host_ns(&clk, down_us[i]);
-        uint64_t hu = tapster_clock_to_host_ns(&clk, up_us[i]);
+        uint64_t hd = dev_to_host(&clk, down_us[i]);
+        uint64_t hu = dev_to_host(&clk, up_us[i]);
         // A touch belongs to this tap only if it comes before the next tap:
         // otherwise a missed tap would borrow the next tap's touch.
         uint64_t end_d = hd + MATCH_WINDOW_NS, end_u = hu + MATCH_WINDOW_NS;
         for (int j = i + 1; j < o->count; j++) {
             if (got[j] != 3)
                 continue;
-            uint64_t nd = tapster_clock_to_host_ns(&clk, down_us[j]);
+            uint64_t nd = dev_to_host(&clk, down_us[j]);
             if (nd < end_d)
                 end_d = nd;
             if (nd < end_u)
@@ -377,8 +421,16 @@ out:
     for (int k = 0; k < ntouch; k++)
         downs += touches[k].down;
 
-    printf("clock: TIME_TX %s, spread %.1f us, drift %+.1f ppm; evdev: %s\n",
-           clk.precise ? "yes" : "no (midpoint, +-0.5 ms)", clk.spread_us, clk.drift_ppm,
+    double dmin = 1e9, dmax = -1e9;
+    for (int k = 1; k < nanchor; k++) {
+        double el = (double)(anchors[k].dev_us - anchors[k - 1].dev_us);
+        double ppm = (el - (double)(anchors[k].host_ns - anchors[k - 1].host_ns) / 1000.0) / el * 1e6;
+        dmin = ppm < dmin ? ppm : dmin;
+        dmax = ppm > dmax ? ppm : dmax;
+    }
+    printf("clock: TIME_TX %s, spread %.1f us, %d sync points, drift %+.1f..%+.1f ppm; evdev: %s\n",
+           clk.precise ? "yes" : "no (midpoint, +-0.5 ms)", clk.spread_us, nanchor,
+           nanchor > 1 ? dmin : 0.0, nanchor > 1 ? dmax : 0.0,
            have_btn_touch ? "BTN_TOUCH" : "ABS_MT_TRACKING_ID");
     printf("taps %d, touches matched %d, missed %d, other touch-downs %d\n", o->count, used,
            missed, downs - used);

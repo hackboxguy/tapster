@@ -458,6 +458,16 @@ interval: the controller needs the touch present for ~2 scans, measured from
 the PULSE edge (the clicker's own response time is included). Use ≥ 26 ms
 on this panel; tapsterctl defaults to 50 ms for margin on other panels.
 
+Confirmation runs: 30 ms → 198/200 (1 % missed, panel saw 1–2 scans);
+**40 ms → 500/500** (tip down → touch down 30.01 / median 34.13 / mean 34.18
+/ p95 38.07 / max 38.87 ms).
+
+**Host clock rate changes during a run.** Shortly after boot, NTP
+(timesyncd) slews CLOCK_MONOTONIC: in one 164 s run the measured device/host
+rate moved from +48 to +59 ppm. A single drift value per run then leaves
+errors of ~1 ms mid-run, so `tapsterctl latency` re-syncs every 10 s and maps
+device time piecewise-linearly between the sync points.
+
 Scheduling priority of the reading process does not matter on an idle Pi;
 the I2C read of each touch report (through FPDLink) is ~21 % of the latency.
 
