@@ -445,6 +445,19 @@ sees a 50 ms press as 4 scans (33.8 ms) or occasionally 3 (25 ms).
 | read → `input_sync` | 0.05 ms | 0.04–0.11 |
 | evdev → application `read()` | 0.05 ms | nice 0 / -20 / SCHED_FIFO alike |
 
+**Minimum pulse width** (display-pi4 / himax, 40 taps per width, gap
+250–300 ms):
+
+| width | 15–17 ms | 18 | 19 | 20 | 22 | 24 | **≥ 26 ms** |
+|---|---|---|---|---|---|---|---|
+| detected | 0 % | 23 % | 35 % | 45 % | 68 % | 80 % | **100 %** |
+
+Short pulses register only when they start just before a panel scan (their
+latency is the 30 ms minimum). The 0 → 100 % ramp spans ~8 ms, one scan
+interval: the controller needs the touch present for ~2 scans, measured from
+the PULSE edge (the clicker's own response time is included). Use ≥ 26 ms
+on this panel; tapsterctl defaults to 50 ms for margin on other panels.
+
 Scheduling priority of the reading process does not matter on an idle Pi;
 the I2C read of each touch report (through FPDLink) is ~21 % of the latency.
 

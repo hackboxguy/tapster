@@ -317,13 +317,28 @@ out:
             continue;
         uint64_t hd = tapster_clock_to_host_ns(&clk, down_us[i]);
         uint64_t hu = tapster_clock_to_host_ns(&clk, up_us[i]);
+        // A touch belongs to this tap only if it comes before the next tap:
+        // otherwise a missed tap would borrow the next tap's touch.
+        uint64_t end_d = hd + MATCH_WINDOW_NS, end_u = hu + MATCH_WINDOW_NS;
+        for (int j = i + 1; j < o->count; j++) {
+            if (got[j] != 3)
+                continue;
+            uint64_t nd = tapster_clock_to_host_ns(&clk, down_us[j]);
+            if (nd < end_d)
+                end_d = nd;
+            if (nd < end_u)
+                end_u = nd;
+            break;
+        }
         const touch_t *td = NULL, *tu = NULL;
         for (int k = 0; k < ntouch; k++) {
-            if (!td && touches[k].down && touches[k].t_ns > hd && touches[k].t_ns < hd + MATCH_WINDOW_NS)
+            if (!td && touches[k].down && touches[k].t_ns > hd && touches[k].t_ns < end_d)
                 td = &touches[k];
-            if (!tu && !touches[k].down && touches[k].t_ns > hu && touches[k].t_ns < hu + MATCH_WINDOW_NS)
+            if (!tu && !touches[k].down && touches[k].t_ns > hu && touches[k].t_ns < end_u)
                 tu = &touches[k];
         }
+        if (!td)
+            tu = NULL; // a release without a press is not this tap's
         if (!td) {
             missed++;
             if (o->verbose)

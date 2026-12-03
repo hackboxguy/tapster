@@ -15,7 +15,7 @@
 
 static const char *device;
 static uint8_t tips = 0x01;
-static double width_ms = 25, period_ms = 100;
+static double width_ms = 50, period_ms = 200;
 static int count = 1;
 static int timeout_s = 20;
 static int quiet;
@@ -51,8 +51,8 @@ static void usage(void)
          "options:\n"
          "  -d, --device=PATH|SERIAL   device (default: first found)\n"
          "  -t, --tips=LIST            tips, e.g. 0 or 0,2 (default 0)\n"
-         "  -w, --width-ms=MS          pulse width (default 25, 0.1 ms steps)\n"
-         "  -p, --period-ms=MS         pulse period (default 100)\n"
+         "  -w, --width-ms=MS          pulse width (default 50, 0.1 ms steps)\n"
+         "  -p, --period-ms=MS         pulse period (default 200)\n"
          "  -n, --count=N              pulses, 1..255, 0 = until abort (default 1)\n"
          "      --timeout=S            init / tap timeout (default 20)\n"
          "  -H, --host-time            tap: print edges in host CLOCK_MONOTONIC\n"
