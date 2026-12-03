@@ -1,0 +1,441 @@
+# tapster — Specification (draft v0.1)
+
+Status: **draft for review**. Nothing here is implemented yet.
+
+tapster is a USB dongle that physically taps a capacitive touchscreen by driving
+one or more modified auto-clicker "touch tips". A host (Android head unit,
+Linux Pi4, Windows PC) sends commands over a vendor-defined USB HID interface;
+the dongle executes all timing-critical work itself and reports µs timestamps
+back, so the host can measure touch latency.
+
+The design is **hardware-agnostic**: this spec (the USB protocol and the
+capability model) is the product. Each hardware variant is one implementation
+of it.
+
+---
+
+## 1. Goals and non-goals
+
+**Goals**
+
+1. Tap a real touchscreen from any OS without a custom driver (HID class).
+2. Pulse timing done by the dongle hardware, never bit-banged by the host.
+3. Touch-latency measurement:
+   - **device-only** (pulse edge → touch-controller INT edge, µs accuracy),
+   - **host-correlated** (pulse edge → OS input event, ±0.5 ms on full-speed variants).
+4. Several hardware variants behind one protocol, discovered at runtime.
+5. Safe by default: no stray touches at boot, no stuck "finger".
+
+**Non-goals**
+
+- Emulating a HID touchscreen/mouse (that injects input into the host, it does
+  not touch the panel).
+- Moving tips mechanically (X/Y positioning). Each tip is fixed on the panel.
+
+---
+
+## 2. Terminology
+
+| Term | Meaning |
+|---|---|
+| **tip** | One modified auto-clicker: its electrode + its own MCU |
+| **PULSE** | Tip input, active-high. While high, the tip "touches" |
+| **ON** | Tip power button, active-low momentary press (~300 ms) |
+| **PLAY** | Tip play button, active-low momentary press (~300 ms). Without it the tip MCU sleeps |
+| **MCU_PULSE** | The tip MCU's original pulse output (R4 removed), usable as "tip alive" readback |
+| **INT** | Touch controller interrupt line of the DUT (bench setups only) |
+| **PROBE** | Dongle output for an oscilloscope trigger |
+| **device time** | Dongle's free-running µs counter |
+| **host time** | Host monotonic clock (Linux `CLOCK_MONOTONIC`, Android `System.nanoTime()`, Windows QPC) |
+
+---
+
+## 3. Touch-tip interface (modified auto-clicker)
+
+Findings from the modified clicker. Photos:
+[harness](img/touch-tip-harness.jpg),
+[PCB front](img/clicker-mod-front.png) (wire points, R4 removed),
+[PCB back](img/clicker-mod-back.png) (alternative PULSE solder point at `Q1`).
+
+- Powered from USB 5 V, draws < 100 mA.
+- The clicker MCU likely runs at **3.3 V** (`V33` pad on the PCB) — *to be confirmed by measurement*.
+- R4 (1 kΩ) between the clicker MCU and the tip-drive transistor `Q1` was removed;
+  the external PULSE wire drives `Q1` instead.
+- Start-up sequence (from bench notes, Pi GPIO14 = ON, GPIO18 = PLAY):
+
+  ```
+  PULSE low
+  wait 2 s
+  ON:   press (low) 300 ms, release
+  wait 2 s
+  PLAY: press (low) 300 ms, release
+  wait 2 s            → tip ready; PULSE high = touch
+  ```
+- Working tap timing: pulse width 20–25 ms, ≥ 80 ms between taps (100 ms "safe").
+
+### 3.1 Electrical rules (all variants)
+
+| Signal | Drive mode | Idle | Active | Rule |
+|---|---|---|---|---|
+| PULSE | push-pull | low | high | **1 kΩ in series** (replaces the removed R4). Must be low from power-on: external pull-down (100 kΩ) where the MCU pin floats at reset |
+| ON, PLAY | **button-style (open-drain)** | released (Hi-Z) | driven low | Never driven high → works whatever the tip MCU's voltage is (3.3 V or 5 V) |
+| MCU_PULSE | input | — | — | Divider/level shift if the tip side is 5 V |
+| 5 V | — | — | — | From dongle VBUS; later via a switchable, current-limited load switch |
+
+### 3.2 Tip harness (6-pin, all variants)
+
+| Pin | Signal |
+|:-:|---|
+| 1 | GND |
+| 2 | 5V |
+| 3 | PULSE |
+| 4 | ON |
+| 5 | PLAY |
+| 6 | MCU_PULSE (optional) |
+
+### 3.3 Open measurements (to be filled in)
+
+- [ ] `V33` pad voltage
+- [ ] Idle voltage of ON (green) / PLAY (blue) with the wires disconnected
+- [ ] MCU-side pad of R4 after ON+PLAY: amplitude and pattern (scope)
+- [ ] `Q1` marking (MOSFET or BJT)
+- [ ] Is ON a toggle (second press = off)?
+- [ ] Tip current at 5 V, idle and while tapping
+
+If the tip side is confirmed 3.3 V, the RP2040 can drive the tip directly
+(PULSE via 1 kΩ, ON/PLAY open-drain) and no level converter is needed.
+
+---
+
+## 4. Hardware variants
+
+| | **rp2040-zero** (reference) | **digispark-attiny85** (lite) |
+|---|---|---|
+| MCU | RP2040, 125 MHz, crystal | ATtiny85, 16.5 MHz RC (OSCCAL-trimmed via USB frames, ~±1 %) |
+| USB | hardware, **full-speed** (TinyUSB) | software V-USB, **low-speed** |
+| Report size | 64 bytes | 8 bytes |
+| Poll interval | 1 ms | 10 ms (spec minimum for LS) |
+| Logic level | 3.3 V | 5 V |
+| Tips | 1 now, up to 5 (8 in protocol) | 1 |
+| PROBE / INT / MCU_PULSE | yes | no (no free pins) |
+| Clock sync target | ±0.5 ms | best-effort (to be measured, ms range) |
+| Sequences | yes | no |
+| Firmware update | UF2 / `BOOTLOADER` command | micronucleus |
+
+Additional variants (e.g. ATmega32U4 Pro Micro: 5 V, full-speed) are added as
+new board files; the protocol does not change.
+
+### 4.1 rp2040-zero pin map
+
+Chosen so all PULSE lines are adjacent (simultaneous multi-tip in one register
+write) and the single-tip wiring never changes when tips are added.
+
+| Signal | Tip 0 | Tips 1–4 | Notes |
+|---|---|---|---|
+| PULSE | **GP0** | GP1–GP4 | push-pull, 1 kΩ series |
+| ON | **GP5** | GP6–GP9 | open-drain |
+| PLAY | **GP10** | GP11–GP14 | open-drain |
+| MCU_PULSE | **GP17** (pad) | GP18–GP21 | input |
+| PROBE out | **GP15** | | scope trigger (was Pi GPIO7) |
+| INT in | **GP26** | | touch controller interrupt (was Pi GPIO17) |
+| Photodiode | GP27 (ADC1) | | future |
+| Tip 5 V enable | GP28 | | future, load switch on carrier board |
+| Status LED | GP16 | | on-board WS2812 |
+
+**Interim wiring with the existing BSS138 level-converter board:** LV → 3V3,
+HV → 5V, GND → GND, LV1/2/3 → GP0/GP5/GP10, HV1/2/3 → PULSE (via 1 kΩ) / ON /
+PLAY. Known artefact: the converter's pull-ups hold PULSE high until the
+firmware runs (~tens of ms) → one stray touch at plug-in. Removed once the
+converter is dropped or replaced by the carrier board.
+
+**Carrier board (later):** RP2040-Zero, per-tip 6-pin connectors, load switch
+on tip 5 V (GP28), pull-downs on PULSE. 2 × 74AHCT245 only if the
+measurements show the tip side needs 5 V logic.
+
+### 4.2 digispark-attiny85 pin map
+
+| Pin | Signal | Notes |
+|---|---|---|
+| PB0 | ON | open-drain |
+| PB1 | PULSE | push-pull, 1 kΩ series; the on-board LED (Model A) blinks with each tap |
+| PB2 | PLAY | open-drain |
+| PB3 / PB4 | USB D− / D+ | V-USB |
+| PB5 | RESET | unchanged (keeps ISP) |
+
+**External 100 kΩ pull-down on PULSE is mandatory**: micronucleus runs for
+~5 s after plug-in with all pins floating.
+
+Reuse from `i2c-tiny-usb-pwm`: Makefile/micronucleus flow, `.init3` watchdog
+disable, OSCCAL calibration, set pin states before USB enumeration.
+
+---
+
+## 5. USB interface
+
+### 5.1 Identity
+
+| | Development | Release |
+|---|---|---|
+| rp2040-zero | pid.codes test PID `1209:0001` | own PID (pid.codes or Raspberry Pi `2E8A` PID program) |
+| digispark | V-USB shared HID pair `16C0:05DF` | same (V-USB rules: identify by vendor/product string) |
+
+- Product string: `tapster (<variant>)`, e.g. `tapster (rp2040-zero)`.
+- Serial: unique per unit (RP2040 flash unique ID; ATtiny: build-time or EEPROM).
+- **Hosts find devices by HID usage, never by VID/PID:**
+  Usage Page `0xFF54` (vendor-defined, "T"), Usage `0x0001`.
+
+### 5.2 HID reports
+
+One interface, no report IDs:
+
+- **Input report** (device → host), N bytes, interrupt IN endpoint.
+- **Output report** (host → device), N bytes, interrupt OUT (FS) or
+  SET_REPORT control transfer (LS; hidapi/Android handle this transparently).
+
+N = 64 (full-speed) or 8 (low-speed). The host takes N from the HID
+capabilities, or falls back to 8 and reads it from `GET_INFO`.
+
+### 5.3 Messages
+
+**Every report is a sequence of 8-byte messages.** A low-speed report carries
+1 message, a full-speed report up to 8. Opcode `0x00` = padding / end of report.
+
+```
+byte  0     1     2 … 7
+    +-----+-----+---------------------+
+    | op  | seq |  args (6 bytes, LE) |
+    +-----+-----+---------------------+
+```
+
+| Opcode range | Kind |
+|---|---|
+| `0x01–0x3F` | command (host → device) |
+| `0x81–0xBF` | response = command opcode \| `0x80` (device → host) |
+| `0xC0–0xFE` | asynchronous event (device → host) |
+
+- `seq` is chosen by the host; responses echo it; events caused by a command
+  carry that command's `seq`.
+- Every command gets exactly one response. Response byte 2 = status:
+  `0 OK`, `1 BAD_ARG`, `2 UNSUPPORTED`, `3 BUSY`, `4 BAD_STATE`, `5 LIMIT`.
+- All multi-byte fields little-endian. Times in µs unless stated.
+- `tip_mask`: bit n = tip n (max 8 tips).
+
+### 5.4 Commands
+
+| Op | Name | Args (bytes 2–7) | Response args (bytes 3–7) |
+|---|---|---|---|
+| `0x01` | `GET_INFO` | page u8 | 5 bytes of page data (§5.6) |
+| `0x02` | `GET_STATUS` | — | busy_mask u8, armed_mask u8, alive_mask u8, flags u8 |
+| `0x03` | `TIME` | — | device time u40 (µs) |
+| `0x04` | `SET_EVENTS` | event_mask u16 | — |
+| `0x05` | `SET_LIMITS` | max_press_ms u16 | — |
+| `0x10` | `TIP_TIMING` | tip_mask u8, press_ms u16, settle_ms u16 | — |
+| `0x11` | `TIP_INIT` | tip_mask u8 | — (then event `INIT_DONE`) |
+| `0x12` | `TIP_POWER` | tip_mask u8, on u8 | — (only with 5 V switch) |
+| `0x20` | `PULSE` | tip_mask u8, width u16, period u16, count u8 | — |
+| `0x21` | `ABORT` | tip_mask u8 (0 = all) | — |
+| `0x22` | `SET_LEVEL` | tip_mask u8, signal u8, level u8 | — (debug/manual) |
+| `0x28` | `SEQ_BEGIN` | — | — |
+| `0x29` | `SEQ_STEP` | t_offset u32, tip_mask u8, levels u8 | — |
+| `0x2A` | `SEQ_RUN` | start_delay u32 | — |
+| `0x30` | `SET_PROBE` | mode u8 (0 off, 1 mirror PULSE of tip n, 2 manual), arg u8 | — |
+| `0x31` | `SET_CAPTURE` | input u8 (0 INT, 1 MCU_PULSE), edges u8 (bit0 rise, bit1 fall) | — |
+| `0x3F` | `BOOTLOADER` | magic u32 `0x54415053` | — (device reboots) |
+
+**PULSE details:** `width` and `period` in units of **100 µs** (max 6.55 s).
+Edges are generated by a hardware timer with µs accuracy; only the requested
+duration is quantised. `count` = number of pulses (1–255); `0` = repeat until
+`ABORT`. Multiple tips in `tip_mask` switch in the same instant.
+
+**SEQ_*** (gestures, multi-tip patterns): `SEQ_STEP` sets tip levels at
+`t_offset` µs from start. Sequences need feature flag `SEQUENCE`.
+
+### 5.5 Events
+
+| Op | Name | Args |
+|---|---|---|
+| `0xC0` | `EDGE` | tip u8, level u8, device time u32 — a PULSE edge, as executed |
+| `0xC1` | `CAPTURE` | input u8, level u8, device time u32 — INT / MCU_PULSE edge |
+| `0xC2` | `INIT_DONE` | tip_mask u8, ok_mask u8 |
+| `0xC3` | `PULSE_DONE` | tip_mask u8, pulses u16 |
+| `0xC4` | `SAFETY` | tip_mask u8, reason u8 (max press, USB suspend/reset, watchdog) |
+| `0xC5` | `OVERFLOW` | lost u16 — event queue overflowed |
+
+`EDGE` and `CAPTURE` carry the low 32 bits of device time (wraps after ~71
+minutes); the host extends them using the latest `TIME` reply. Events are
+enabled per type with `SET_EVENTS` (default: all on).
+
+### 5.6 GET_INFO pages
+
+| Page | Content |
+|---|---|
+| 0 | protocol major u8, minor u8, variant id u8, tip count u8, report size u8 |
+| 1 | feature flags u32, timer resolution ns u8 |
+| 2 | firmware version major, minor, patch u8, build u16 |
+| 3+n | tip n: signal flags u8 (PULSE/ON/PLAY/MCU_PULSE/POWER), press_ms u16, settle_ms u16 |
+
+**Feature flags:** `EDGE_TIMESTAMPS`, `TIME_SYNC`, `MULTI_TIP`, `SEQUENCE`,
+`PROBE_OUT`, `CAPTURE_INT`, `CAPTURE_MCU_PULSE`, `TIP_POWER`, `PHOTODIODE`,
+`BOOTLOADER_CMD`.
+
+Variant ids: `1` rp2040-zero, `2` digispark-attiny85.
+
+---
+
+## 6. Safety
+
+1. **Boot:** PULSE low, ON/PLAY released, set in the first instructions after
+   reset (RP2040: before clocks/USB init; ATtiny: `.init3`). Hardware
+   pull-down on PULSE covers the time before that.
+2. **Max press:** PULSE high longer than `max_press_ms` (default 10 s) →
+   released, `SAFETY` event.
+3. **USB loss:** bus reset, suspend or disconnect → all tips released, all
+   activity aborted.
+4. **Watchdog** on every variant; on reset the boot state applies.
+5. ON/PLAY are never driven high.
+
+---
+
+## 7. Timing and latency measurement
+
+### 7.1 Clock sync (host ↔ device)
+
+The host repeatedly sends `TIME`, recording host time `t1` before sending and
+`t2` on reply; the device reply carries `d`.
+
+- Per sample: offset = `d − (t1 + t2)/2`, uncertainty = `(t2 − t1)/2`.
+- Keep the samples with the smallest round trip; fit **offset and drift**
+  (linear fit over the last ~2 s). Drift matters: an RC-clocked ATtiny can be
+  off by ~1 % (1 ms per 100 ms); even the RP2040 crystal (~±30 ppm) drifts
+  30 µs/s.
+- Re-sync before every measurement burst and at least once per second during
+  one.
+- Expected uncertainty: full-speed ≈ ±0.5 ms; low-speed to be measured.
+
+### 7.2 Mode A — device-only latency (µs)
+
+`SET_CAPTURE(INT)`; latency = `CAPTURE.time − EDGE(rise).time`. Both stamps come
+from the same device clock — no sync needed. Measures pulse → touch-controller
+interrupt. Requires the INT wire (bench setups).
+
+### 7.3 Mode B — host-correlated latency (±0.5 ms)
+
+latency = host input-event timestamp − `EDGE(rise).time` mapped to host time.
+Measures pulse → OS input event (what an app sees).
+
+| Host | Input timestamp source | Clock |
+|---|---|---|
+| Linux | evdev `input_event.time`, with `EVIOCSCLOCKID(CLOCK_MONOTONIC)` | `CLOCK_MONOTONIC` |
+| Android ≥ 14 | `MotionEvent.getEventTimeNanos()` | `System.nanoTime()` (monotonic) |
+| Android < 14 | `MotionEvent.getEventTime()` (1 ms resolution) | `SystemClock.uptimeMillis()` |
+| Windows | `POINTER_INFO.PerformanceCount` (WM_POINTER) | QPC |
+
+On Android the app only receives events inside its own (full-screen) window;
+reading `/dev/input` directly needs root or a system app.
+
+### 7.4 Mode C — oscilloscope (reference)
+
+`SET_PROBE(mirror)` puts PULSE on the PROBE pin; existing Rigol scripts keep
+working with CH1 = PROBE, CH3 = INT.
+
+---
+
+## 8. Firmware architecture
+
+```
+firmware/
+├── common/
+│   ├── tapster_proto.h     # opcodes, structs, flags — shared with host code
+│   ├── core.c              # message parsing, command dispatch, event queue,
+│   │                       # pulse/sequence scheduler, safety
+│   ├── hal.h               # what a board must provide (below)
+│   └── test/               # core built for the PC against a fake HAL
+└── boards/
+    ├── rp2040-zero/        # Pico SDK + TinyUSB, CMake → tapster-rp2040-zero.uf2
+    └── digispark-attiny85/ # V-USB + avr-gcc, Makefile → .hex, micronucleus
+```
+
+**HAL** (per board): `hal_now_us()`, `hal_set_tip_signals(mask, levels)`,
+`hal_schedule_at(t, cb)`, `hal_capture_enable(input, edges)`,
+`hal_usb_send(report)`, `hal_usb_poll()`, `hal_watchdog_kick()`, `hal_reboot_bootloader()`.
+
+**Board file** = data: tips × (signal, pin, drive mode, active level), default
+press/settle times, features.
+
+The ATtiny85 (8 KB flash, 512 B RAM, ~6 KB usable after micronucleus) likely
+gets a **minimal standalone implementation** sharing only `tapster_proto.h`
+and the host-side test vectors, not `core.c`.
+
+---
+
+## 9. Host software
+
+```
+host/
+├── libtapster/      # C, hidapi: Linux / Windows / macOS
+├── tapsterctl/      # CLI
+├── python/          # pip package (hidapi)
+└── android/         # Kotlin library (UsbManager) + demo app
+udev/70-tapster.rules
+```
+
+### 9.1 libtapster API (sketch)
+
+```c
+int  tapster_enumerate(tapster_devinfo_t *list, int max);
+tapster_t *tapster_open(const char *serial_or_path);       /* NULL = first */
+int  tapster_info(tapster_t *, tapster_caps_t *caps);       /* GET_INFO pages */
+int  tapster_tip_init(tapster_t *, uint8_t tip_mask, int timeout_ms);
+int  tapster_pulse(tapster_t *, uint8_t tip_mask, uint32_t width_us,
+                   uint32_t period_us, uint8_t count);
+int  tapster_abort(tapster_t *, uint8_t tip_mask);
+int  tapster_sync(tapster_t *, int samples);                /* clock sync */
+int64_t tapster_dev_to_host_ns(tapster_t *, uint64_t dev_us);
+int  tapster_next_event(tapster_t *, tapster_event_t *ev, int timeout_ms);
+void tapster_close(tapster_t *);
+```
+
+Functions needing a feature the device lacks return `TAPSTER_E_UNSUPPORTED`.
+
+### 9.2 tapsterctl (sketch)
+
+```
+tapsterctl list
+tapsterctl info
+tapsterctl init   --tips=0
+tapsterctl tap    --tips=0 --width-ms=25 [--count=10 --period-ms=100]
+tapsterctl sync   [--samples=50]          # prints offset/drift/uncertainty
+tapsterctl latency --tips=0 --input=/dev/input/eventX --count=100 \
+                   [--mode=host|int] [--format=human|json|csv]
+```
+
+### 9.3 Integration with br-wrapper
+
+- `br-wrapper/package/tapster/`: builds `libtapster` + `tapsterctl` from this
+  repo (pinned tag), installs the udev rule.
+- `touch-tester`: new actuator backend (`GpioActuator` | `TapsterActuator`)
+  using `libtapster`.
+
+---
+
+## 10. Milestones
+
+| # | Deliverable |
+|---|---|
+| M1 | rp2040-zero single tip: `GET_INFO`, `TIP_INIT`, `PULSE`, `ABORT`, `EDGE`, safety; `tapsterctl info/init/tap` on Linux |
+| M2 | `TIME` + clock sync; `tapsterctl latency` mode B (evdev) and mode A (INT); cross-check against the Rigol |
+| M3 | digispark-attiny85 lite firmware; measure its sync accuracy |
+| M4 | multi-tip (5), sequences, `MCU_PULSE` readback; carrier board |
+| M5 | Android library + demo app; Windows build of libtapster/tapsterctl |
+| M6 | br-wrapper package; touch-tester backend |
+
+---
+
+## 11. Open questions
+
+1. Tip measurements (§3.3).
+2. ~~License~~ — decided: whole repo, including libtapster, is
+   **GPL-2.0-or-later** (`SPDX-License-Identifier: GPL-2.0-or-later` in every
+   source file). hidapi is used under its BSD option.
+3. Release USB PID for the rp2040 variant.
+4. Android head unit: version, and whether a system app / root is available.
