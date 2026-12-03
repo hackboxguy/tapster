@@ -58,9 +58,24 @@ Findings from the modified clicker. Photos:
 [PCB back](img/clicker-mod-back.png) (alternative PULSE solder point at `Q1`).
 
 - Powered from USB 5 V, draws < 100 mA.
-- The clicker MCU likely runs at **3.3 V** (`V33` pad on the PCB) — *to be confirmed by measurement*.
-- R4 (1 kΩ) between the clicker MCU and the tip-drive transistor `Q1` was removed;
-  the external PULSE wire drives `Q1` instead.
+- The clicker MCU runs at **5 V** (measured, see below). The `V33` pad on the
+  PCB is not the MCU supply.
+- Native tap path: **MCU pin 5 → R4 (1 kΩ) → `Q1`** (tip-drive transistor).
+  In the modified unit R4 is removed and the external PULSE wire drives `Q1`;
+  MCU pin 5 becomes free (→ MCU_PULSE readback).
+- Measured on an **unmodified** clicker in play mode, MCU pin 5
+  (Rigol DHO924S, 2026-12-03):
+
+  | Parameter | Value |
+  |---|---|
+  | Levels | 0 V / 5.0 V, push-pull |
+  | Period | ~363 ms (~2.75 taps/s) |
+  | High (touch) | ~136 ms |
+  | Low | ~227 ms (duty ~37.5 %) |
+  | Edges | ≤ 15 µs (limited by roll-mode sampling) |
+
+  So in the modified unit a ~2.75 Hz square wave on MCU_PULSE means "tip
+  powered and in play mode".
 - Start-up sequence (from bench notes, Pi GPIO14 = ON, GPIO18 = PLAY):
 
   ```
@@ -77,9 +92,9 @@ Findings from the modified clicker. Photos:
 
 | Signal | Drive mode | Idle | Active | Rule |
 |---|---|---|---|---|
-| PULSE | push-pull | low | high | **1 kΩ in series** (replaces the removed R4). Must be low from power-on: external pull-down (100 kΩ) where the MCU pin floats at reset |
-| ON, PLAY | **button-style (open-drain)** | released (Hi-Z) | driven low | Never driven high → works whatever the tip MCU's voltage is (3.3 V or 5 V) |
-| MCU_PULSE | input | — | — | Divider/level shift if the tip side is 5 V |
+| PULSE | push-pull, **5 V** | low | high | **1 kΩ in series** (replaces the removed R4; original drive was 5 V through R4). Must be low from power-on: pull-down (100 kΩ) where the driver floats at reset |
+| ON, PLAY | **button-style (open-drain), 5 V tolerant** | released (Hi-Z) | driven low | Never driven high: the physical S1/S2 buttons are still fitted, and pressing one while a driver holds the line high would short it |
+| MCU_PULSE | input | — | — | 5 V signal → divider / 5 V-tolerant buffer for 3.3 V MCUs |
 | 5 V | — | — | — | From dongle VBUS; later via a switchable, current-limited load switch |
 
 ### 3.2 Tip harness (6-pin, all variants)
@@ -95,15 +110,17 @@ Findings from the modified clicker. Photos:
 
 ### 3.3 Open measurements (to be filled in)
 
-- [ ] `V33` pad voltage
-- [ ] Idle voltage of ON (green) / PLAY (blue) with the wires disconnected
-- [ ] MCU-side pad of R4 after ON+PLAY: amplitude and pattern (scope)
+- [x] MCU-side pad of R4 (MCU pin 5): 0/5 V push-pull, ~363 ms period, ~136 ms high → MCU runs at 5 V
+- [ ] Idle voltage of ON (green) / PLAY (blue) with the wires disconnected (expected 5 V pull-up)
+- [ ] Does the pin-5 period follow the clicker's speed setting?
+- [ ] Map the remaining MCU pins (supply, buttons, display, suspected "strobe" to the `L1` step-up)
 - [ ] `Q1` marking (MOSFET or BJT)
 - [ ] Is ON a toggle (second press = off)?
 - [ ] Tip current at 5 V, idle and while tapping
 
-If the tip side is confirmed 3.3 V, the RP2040 can drive the tip directly
-(PULSE via 1 kΩ, ON/PLAY open-drain) and no level converter is needed.
+Consequence: **RP2040 GPIOs are not 5 V tolerant**, so 3.3 V variants need a
+level-shifting stage (§4.1). 5 V variants (Digispark, ATmega32U4) drive the
+tip directly.
 
 ---
 
@@ -144,25 +161,33 @@ write) and the single-tip wiring never changes when tips are added.
 
 **Interim wiring with the existing BSS138 level-converter board:** LV → 3V3,
 HV → 5V, GND → GND, LV1/2/3 → GP0/GP5/GP10, HV1/2/3 → PULSE (via 1 kΩ) / ON /
-PLAY. Known artefact: the converter's pull-ups hold PULSE high until the
-firmware runs (~tens of ms) → one stray touch at plug-in. Removed once the
-converter is dropped or replaced by the carrier board.
+PLAY. The BSS138 channels behave exactly like a button on the 5 V side, so
+they are the right part for ON/PLAY. Known artefact: the converter's pull-ups
+hold PULSE high until the firmware runs (~tens of ms) → one stray touch at
+plug-in. Gone with the carrier board.
 
-**Carrier board (later):** RP2040-Zero, per-tip 6-pin connectors, load switch
-on tip 5 V (GP28), pull-downs on PULSE. 2 × 74AHCT245 only if the
-measurements show the tip side needs 5 V logic.
+**Carrier board (later):**
+
+| Function | Part | Notes |
+|---|---|---|
+| PULSE × 5 | 1 × 74AHCT245 at 5 V (3.3 V-compatible inputs) | 100 kΩ pull-down on each output, 1 kΩ series to the tip; OE held inactive by pull-up until firmware is ready |
+| ON/PLAY × 10 | 2 × 74LVC07A at 3.3 V (open-drain, 5 V-tolerant outputs) | 10 kΩ pull-up on each **input** to 3.3 V so no button is "pressed" while the RP2040 boots |
+| MCU_PULSE × 5 | resistor divider (e.g. 10 k / 20 k) | 5 V → 3.3 V |
+| Tip 5 V | current-limited load switch on GP28 | soft-start, deterministic power cycling |
+| Tips | 6-pin connector each (§3.2) | |
 
 ### 4.2 digispark-attiny85 pin map
 
 | Pin | Signal | Notes |
 |---|---|---|
-| PB0 | ON | open-drain |
+| PB0 | ON | open-drain (DDR toggle, PORT=0) |
 | PB1 | PULSE | push-pull, 1 kΩ series; the on-board LED (Model A) blinks with each tap |
-| PB2 | PLAY | open-drain |
+| PB2 | PLAY | open-drain (DDR toggle, PORT=0) |
 | PB3 / PB4 | USB D− / D+ | V-USB |
 | PB5 | RESET | unchanged (keeps ISP) |
 
-**External 100 kΩ pull-down on PULSE is mandatory**: micronucleus runs for
+The ATtiny85 runs at 5 V like the tip MCU, so **no level converter is
+needed** — tip wires connect directly. **External 100 kΩ pull-down on PULSE is mandatory**: micronucleus runs for
 ~5 s after plug-in with all pins floating.
 
 Reuse from `i2c-tiny-usb-pwm`: Makefile/micronucleus flow, `.init3` watchdog
