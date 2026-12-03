@@ -428,6 +428,12 @@ The panel scans at ~120 Hz: a period that is a whole number of scans
 quantisation. **Use a period that is not a multiple of the scan period**
 (or random jitter) for representative latency statistics.
 
+Same host (dongle on display-pi4, `tapsterctl latency --evdev=/dev/input/event6`,
+100 × 50 ms taps, gap 250 + 0…50 ms random): 100/100 matched, tip down →
+touch down min 30.1 / median 34.7 / mean 34.4 / p95 37.8 / max 38.7 ms,
+tip up → touch up 13.7–21.9 ms. Agrees with the two-host method. The panel
+sees a 50 ms press as 4 scans (33.8 ms) or occasionally 3 (25 ms).
+
 ### 7.2 Mode A — device-only latency (µs)
 
 `SET_CAPTURE(INT)`; latency = `CAPTURE.time − EDGE(rise).time`. Both stamps come

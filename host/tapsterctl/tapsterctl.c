@@ -10,6 +10,7 @@
 #include <string.h>
 #include <time.h>
 
+#include "latency.h"
 #include "tapster.h"
 
 static const char *device;
@@ -21,6 +22,8 @@ static int quiet;
 static int host_time;
 static int sync_samples = 200;
 static double drift_s = 0;
+static latency_opts_t lat = {.gap_ms = 250, .jitter_ms = 50};
+static int count_set, width_set;
 
 static void usage(void)
 {
@@ -39,6 +42,9 @@ static void usage(void)
          "  sync                       sync the device clock to CLOCK_MONOTONIC and\n"
          "                             print offset quality (--drift-s=S: resync\n"
          "                             after S seconds to measure drift)\n"
+"  latency --evdev=DEV         tap -> touch event latency (Linux, same host):\n"
+         "                             single taps with random gaps, matched to\n"
+         "                             evdev touch down / up (default 100 x 50 ms)\n"
          "  bootloader                 reboot into the UF2 bootloader (tips are\n"
          "                             switched off first)\n"
          "\n"
@@ -53,7 +59,9 @@ static void usage(void)
          "                             seconds (synced before and after the run)\n"
          "      --samples=N            TIME exchanges per sync (default 200)\n"
          "      --drift-s=S            sync: resync after S seconds\n"
-         "  -q, --quiet                less output\n");
+         "  -q, --quiet                less output\n"
+         "  latency options: --evdev=/dev/input/eventN, --gap-ms=MS (250),\n"
+         "      --jitter-ms=MS (50, random extra gap), --csv=FILE, -v (per tap)\n");
 }
 
 static int parse_tips(const char *s, uint8_t *mask)
@@ -284,9 +292,12 @@ int main(int argc, char **argv)
         {"width-ms", required_argument, 0, 'w'}, {"period-ms", required_argument, 0, 'p'},
         {"count", required_argument, 0, 'n'}, {"timeout", required_argument, 0, 'T'},
         {"quiet", no_argument, 0, 'q'}, {"host-time", no_argument, 0, 'H'},
+        {"evdev", required_argument, 0, 'E'}, {"gap-ms", required_argument, 0, 'G'},
+        {"jitter-ms", required_argument, 0, 'J'}, {"csv", required_argument, 0, 'C'},
+        {"verbose", no_argument, 0, 'v'},
         {"samples", required_argument, 0, 'S'}, {"drift-s", required_argument, 0, 'D'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
     int c;
-    while ((c = getopt_long(argc, argv, "d:t:w:p:n:qhH", opts, NULL)) != -1) {
+    while ((c = getopt_long(argc, argv, "d:t:w:p:n:qhHv", opts, NULL)) != -1) {
         switch (c) {
         case 'd': device = optarg; break;
         case 't':
@@ -295,12 +306,17 @@ int main(int argc, char **argv)
                 return 1;
             }
             break;
-        case 'w': width_ms = atof(optarg); break;
+        case 'w': width_ms = atof(optarg); width_set = 1; break;
         case 'p': period_ms = atof(optarg); break;
-        case 'n': count = atoi(optarg); break;
+        case 'n': count = atoi(optarg); count_set = 1; break;
         case 'T': timeout_s = atoi(optarg); break;
         case 'q': quiet = 1; break;
         case 'H': host_time = 1; break;
+        case 'E': lat.evdev = optarg; break;
+        case 'G': lat.gap_ms = atof(optarg); break;
+        case 'J': lat.jitter_ms = atof(optarg); break;
+        case 'C': lat.csv = optarg; break;
+        case 'v': lat.verbose = 1; break;
         case 'S': sync_samples = atoi(optarg); break;
         case 'D': drift_s = atof(optarg); break;
         default: usage(); return c == 'h' ? 0 : 1;
@@ -353,6 +369,17 @@ int main(int argc, char **argv)
         else
             e = TAPSTER_E_ARG;
         rc = e ? fail("probe", e) : 0;
+    } else if (!strcmp(cmd, "latency")) {
+        if (!lat.evdev) {
+            fprintf(stderr, "tapsterctl: latency needs --evdev=/dev/input/eventN\n");
+            rc = 1;
+        } else {
+            lat.tips = tips;
+            lat.count = count_set ? count : 100;
+            lat.width_ms = width_set ? width_ms : 50;
+            lat.quiet = quiet;
+            rc = lat.count > 0 ? cmd_latency(t, &lat) : 1;
+        }
     } else if (!strcmp(cmd, "sync")) {
         rc = cmd_sync(t);
     } else if (!strcmp(cmd, "time")) {

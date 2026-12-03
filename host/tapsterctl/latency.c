@@ -1,0 +1,266 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+//
+// tapsterctl latency — tap -> evdev touch event latency on the same host
+// (spec §7.3, mode B). Linux only.
+//
+// Taps are sent one at a time with a random gap, so the taps do not
+// phase-lock to the touch panel's scan (spec §7.1a). Edge times come from the
+// device and are mapped to CLOCK_MONOTONIC with the TIME_TX clock sync; the
+// evdev device is switched to CLOCK_MONOTONIC with EVIOCSCLOCKID.
+
+#define _GNU_SOURCE
+
+#include "latency.h"
+
+#ifdef __linux__
+
+#include <errno.h>
+#include <fcntl.h>
+#include <linux/input.h>
+#include <math.h>
+#include <poll.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/ioctl.h>
+#include <time.h>
+#include <unistd.h>
+
+#define MAX_TOUCH 8192
+#define MATCH_WINDOW_NS 500000000ull // a touch must follow its edge within 500 ms
+
+typedef struct {
+    uint64_t t_ns;
+    int      down;    // 1 = touch down, 0 = up
+    int      x, y;
+} touch_t;
+
+static touch_t touches[MAX_TOUCH];
+static int     ntouch;
+static int     have_btn_touch; // driver reports BTN_TOUCH (else use tracking id)
+static int     cur_x = -1, cur_y = -1;
+
+static void evdev_drain(int fd)
+{
+    struct input_event ev[64];
+    for (;;) {
+        ssize_t r = read(fd, ev, sizeof(ev));
+        if (r <= 0)
+            return;
+        for (size_t i = 0; i < (size_t)r / sizeof(ev[0]); i++) {
+            const struct input_event *e = &ev[i];
+            uint64_t t = (uint64_t)e->input_event_sec * 1000000000ull +
+                         (uint64_t)e->input_event_usec * 1000ull;
+            int down = -1;
+            if (e->type == EV_ABS && (e->code == ABS_MT_POSITION_X || e->code == ABS_X))
+                cur_x = e->value;
+            else if (e->type == EV_ABS && (e->code == ABS_MT_POSITION_Y || e->code == ABS_Y))
+                cur_y = e->value;
+            else if (e->type == EV_KEY && e->code == BTN_TOUCH) {
+                have_btn_touch = 1;
+                down = e->value != 0;
+            } else if (e->type == EV_ABS && e->code == ABS_MT_TRACKING_ID && !have_btn_touch)
+                down = e->value >= 0;
+            if (down >= 0 && ntouch < MAX_TOUCH) {
+                // position arrives in the same SYN frame, usually before the key
+                touches[ntouch++] = (touch_t){t, down, cur_x, cur_y};
+            }
+        }
+    }
+}
+
+// Wait up to ms, reading evdev meanwhile.
+static void wait_ms(int fd, double ms)
+{
+    uint64_t end = tapster_host_ns() + (uint64_t)(ms * 1e6);
+    for (;;) {
+        int64_t left = (int64_t)(end - tapster_host_ns());
+        if (left <= 0)
+            break;
+        struct pollfd p = {fd, POLLIN, 0};
+        poll(&p, 1, (int)(left / 1000000) + 1);
+        evdev_drain(fd);
+    }
+    evdev_drain(fd);
+}
+
+static int cmp_dbl(const void *a, const void *b)
+{
+    double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y;
+}
+
+static void stats(const char *name, double *v, int n)
+{
+    if (n == 0) {
+        printf("%-26s no samples\n", name);
+        return;
+    }
+    double sum = 0, sq = 0;
+    for (int i = 0; i < n; i++)
+        sum += v[i];
+    double mean = sum / n;
+    for (int i = 0; i < n; i++)
+        sq += (v[i] - mean) * (v[i] - mean);
+    double *s = malloc(sizeof(double) * (size_t)n);
+    memcpy(s, v, sizeof(double) * (size_t)n);
+    qsort(s, (size_t)n, sizeof(double), cmp_dbl);
+    printf("%-26s min %7.2f  median %7.2f  mean %7.2f  p95 %7.2f  max %7.2f  sd %5.2f ms\n",
+           name, s[0], s[n / 2], mean, s[(int)(0.95 * (n - 1))], s[n - 1], sqrt(sq / n));
+    free(s);
+}
+
+int cmd_latency(tapster_t *t, const latency_opts_t *o)
+{
+    int fd = open(o->evdev, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    if (fd < 0) {
+        fprintf(stderr, "tapsterctl: %s: %s\n", o->evdev, strerror(errno));
+        return 1;
+    }
+    int clk_id = CLOCK_MONOTONIC;
+    if (ioctl(fd, EVIOCSCLOCKID, &clk_id) < 0) {
+        fprintf(stderr, "tapsterctl: EVIOCSCLOCKID: %s\n", strerror(errno));
+        close(fd);
+        return 1;
+    }
+    char name[128] = "?";
+    ioctl(fd, EVIOCGNAME(sizeof(name)), name);
+
+    uint32_t *down_us = calloc((size_t)o->count, sizeof(uint32_t));
+    uint32_t *up_us = calloc((size_t)o->count, sizeof(uint32_t));
+    int *got = calloc((size_t)o->count, sizeof(int));
+    tapster_clock_t clk = {0};
+    int e = tapster_clock_sync(t, 200, &clk, 0);
+    if (e) {
+        fprintf(stderr, "tapsterctl: sync: %s\n", tapster_strerror(e));
+        close(fd);
+        return 1;
+    }
+    srand((unsigned)tapster_host_ns());
+    evdev_drain(fd);
+    ntouch = 0;
+    printf("latency: %d taps of %.1f ms on tip mask 0x%02x, gap %.0f + 0..%.0f ms, touches from "
+           "%s (%s)\n",
+           o->count, o->width_ms, o->tips, o->gap_ms, o->jitter_ms, o->evdev, name);
+
+    uint32_t width_us = (uint32_t)(o->width_ms * 1000 + 0.5);
+    for (int i = 0; i < o->count; i++) {
+        uint8_t seq;
+        e = tapster_pulse(t, o->tips, width_us, width_us * 2, 1, &seq);
+        if (e) {
+            fprintf(stderr, "tapsterctl: tap %d: %s\n", i, tapster_strerror(e));
+            break;
+        }
+        uint64_t deadline = tapster_host_ns() + (uint64_t)(o->width_ms + 1000) * 1000000u;
+        for (;;) {
+            tapster_event_t ev;
+            int r = tapster_next_event(t, &ev, 5);
+            evdev_drain(fd);
+            if (r == TAPSTER_OK && ev.seq == seq) {
+                if (ev.type == TP_EV_EDGE && ev.u.edge.level)
+                    down_us[i] = ev.u.edge.time_us, got[i] |= 1;
+                else if (ev.type == TP_EV_EDGE)
+                    up_us[i] = ev.u.edge.time_us, got[i] |= 2;
+                else if (ev.type == TP_EV_PULSE_DONE)
+                    break;
+            } else if (r != TAPSTER_OK && r != TAPSTER_E_TIMEOUT) {
+                fprintf(stderr, "tapsterctl: %s\n", tapster_strerror(r));
+                goto out;
+            }
+            if (tapster_host_ns() > deadline) {
+                fprintf(stderr, "tapsterctl: tap %d: no PULSE_DONE\n", i);
+                goto out;
+            }
+        }
+        double gap = o->gap_ms + o->jitter_ms * (rand() / (double)RAND_MAX);
+        wait_ms(fd, gap);
+        if (!o->quiet && (i + 1) % 10 == 0) {
+            printf("  %d/%d\r", i + 1, o->count);
+            fflush(stdout);
+        }
+    }
+out:
+    wait_ms(fd, 300); // late release events
+    {
+        tapster_clock_t c2 = clk;
+        if (tapster_clock_sync(t, 200, &c2, 1) == 0)
+            clk = c2;
+    }
+    close(fd);
+
+    // Match: each tap edge to the first touch event of the same kind after it.
+    double *ld = malloc(sizeof(double) * (size_t)o->count);
+    double *lu = malloc(sizeof(double) * (size_t)o->count);
+    double *held = malloc(sizeof(double) * (size_t)o->count);
+    int nd = 0, nu = 0, nh = 0, missed = 0, used = 0;
+    FILE *csv = o->csv ? fopen(o->csv, "w") : NULL;
+    if (o->csv && !csv)
+        fprintf(stderr, "tapsterctl: %s: %s\n", o->csv, strerror(errno));
+    if (csv)
+        fprintf(csv, "tap,tip_down_ns,tip_up_ns,touch_down_ns,touch_up_ns,down_ms,up_ms,x,y\n");
+    for (int i = 0; i < o->count; i++) {
+        if (got[i] != 3)
+            continue;
+        uint64_t hd = tapster_clock_to_host_ns(&clk, down_us[i]);
+        uint64_t hu = tapster_clock_to_host_ns(&clk, up_us[i]);
+        const touch_t *td = NULL, *tu = NULL;
+        for (int k = 0; k < ntouch; k++) {
+            if (!td && touches[k].down && touches[k].t_ns > hd && touches[k].t_ns < hd + MATCH_WINDOW_NS)
+                td = &touches[k];
+            if (!tu && !touches[k].down && touches[k].t_ns > hu && touches[k].t_ns < hu + MATCH_WINDOW_NS)
+                tu = &touches[k];
+        }
+        if (!td) {
+            missed++;
+            if (o->verbose)
+                printf("tap %3d: no touch\n", i);
+        } else {
+            used++;
+            ld[nd++] = (double)(td->t_ns - hd) / 1e6;
+        }
+        if (tu)
+            lu[nu++] = (double)(tu->t_ns - hu) / 1e6;
+        if (td && tu && tu->t_ns > td->t_ns)
+            held[nh++] = (double)(tu->t_ns - td->t_ns) / 1e6;
+        if (o->verbose && td)
+            printf("tap %3d: down %7.2f ms  up %7.2f ms  at (%d,%d)\n", i,
+                   (double)(td->t_ns - hd) / 1e6, tu ? (double)(tu->t_ns - hu) / 1e6 : NAN,
+                   td->x, td->y);
+        if (csv)
+            fprintf(csv, "%d,%llu,%llu,%llu,%llu,%.3f,%.3f,%d,%d\n", i, (unsigned long long)hd,
+                    (unsigned long long)hu, td ? (unsigned long long)td->t_ns : 0ull,
+                    tu ? (unsigned long long)tu->t_ns : 0ull,
+                    td ? (double)(td->t_ns - hd) / 1e6 : NAN,
+                    tu ? (double)(tu->t_ns - hu) / 1e6 : NAN, td ? td->x : -1, td ? td->y : -1);
+    }
+    if (csv)
+        fclose(csv);
+    int downs = 0;
+    for (int k = 0; k < ntouch; k++)
+        downs += touches[k].down;
+
+    printf("clock: TIME_TX %s, spread %.1f us, drift %+.1f ppm; evdev: %s\n",
+           clk.precise ? "yes" : "no (midpoint, +-0.5 ms)", clk.spread_us, clk.drift_ppm,
+           have_btn_touch ? "BTN_TOUCH" : "ABS_MT_TRACKING_ID");
+    printf("taps %d, touches matched %d, missed %d, other touch-downs %d\n", o->count, used,
+           missed, downs - used);
+    stats("tip down -> touch down", ld, nd);
+    stats("tip up   -> touch up", lu, nu);
+    stats("touch held (evdev)", held, nh);
+    free(ld), free(lu), free(held), free(down_us), free(up_us), free(got);
+    return missed ? 2 : 0;
+}
+
+#else
+
+#include <stdio.h>
+
+int cmd_latency(tapster_t *t, const latency_opts_t *o)
+{
+    (void)t;
+    (void)o;
+    fprintf(stderr, "tapsterctl: latency needs Linux evdev\n");
+    return 1;
+}
+
+#endif

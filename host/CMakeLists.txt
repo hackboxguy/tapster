@@ -25,7 +25,8 @@ target_compile_options(tapster PRIVATE -Wall -Wextra)
 set_target_properties(tapster PROPERTIES
     PUBLIC_HEADER "libtapster/tapster.h;${TAPSTER_PROTO_DIR}/tapster_proto.h")
 
-add_executable(tapsterctl tapsterctl/tapsterctl.c)
+add_executable(tapsterctl tapsterctl/tapsterctl.c tapsterctl/latency.c)
+target_link_libraries(tapsterctl PRIVATE m)
 target_link_libraries(tapsterctl PRIVATE tapster)
 target_compile_options(tapsterctl PRIVATE -Wall -Wextra)
 
