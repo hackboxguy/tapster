@@ -1,2 +1,3 @@
 # build output
 /build/
+/firmware/common/test/test_core
