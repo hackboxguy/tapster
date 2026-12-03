@@ -91,6 +91,60 @@ static void *reader(void *arg)
     return NULL;
 }
 
+// ---- Driver stage trace (/proc/<module>_latency, himax drivers) ------------
+typedef struct {
+    uint64_t irq, thread, read, pre, post;
+    unsigned fingers;
+} drv_rec_t;
+
+static drv_rec_t *drv;
+static int        ndrv, cap_drv, drv_off, drv_lost;
+
+// Read and drain the driver's records; keep them unless `discard`.
+static int driver_trace_read(const char *path, int discard)
+{
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return -1;
+    char line[256];
+    while (fgets(line, sizeof(line), f)) {
+        if (line[0] == '#') {
+            int tr, its;
+            unsigned lost;
+            if (sscanf(line, "# trace=%d irq_ts=%d lost=%u", &tr, &its, &lost) == 3) {
+                drv_off |= !tr;
+                if (!discard)
+                    drv_lost += (int)lost;
+            }
+            continue;
+        }
+        drv_rec_t r;
+        unsigned seq;
+        unsigned long long a, b, c, d, e;
+        if (sscanf(line, "%u %u %llu %llu %llu %llu %llu", &seq, &r.fingers, &a, &b, &c, &d, &e) != 7)
+            continue;
+        if (discard)
+            continue;
+        r.irq = a, r.thread = b, r.read = c, r.pre = d, r.post = e;
+        if (ndrv == cap_drv) {
+            cap_drv = cap_drv ? cap_drv * 2 : 1024;
+            drv = realloc(drv, sizeof(*drv) * (size_t)cap_drv);
+        }
+        drv[ndrv++] = r;
+    }
+    fclose(f);
+    return 0;
+}
+
+// The driver report whose input_sync produced the evdev event at t_ns.
+static const drv_rec_t *driver_trace_find(uint64_t t_ns)
+{
+    for (int i = 0; i < ndrv; i++)
+        if (drv[i].fingers && drv[i].pre <= t_ns + 50000 && t_ns <= drv[i].post + 50000)
+            return &drv[i];
+    return NULL;
+}
+
 static void sleep_ms(double ms)
 {
     struct timespec ts = {(time_t)(ms / 1000), (long)(fmod(ms, 1000.0) * 1e6)};
@@ -166,6 +220,17 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
         close(fd);
         return 1;
     }
+    if (o->driver_trace) {
+        ndrv = drv_lost = drv_off = 0;
+        if (driver_trace_read(o->driver_trace, 1) < 0) {
+            fprintf(stderr, "tapsterctl: %s: %s\n", o->driver_trace, strerror(errno));
+            close(fd);
+            return 1;
+        }
+        if (drv_off)
+            fprintf(stderr, "tapsterctl: warning: driver trace is off (echo 1 > "
+                            "/sys/module/<module>/parameters/latency_trace)\n");
+    }
     srand((unsigned)tapster_host_ns());
     evdev_drain(fd);
     atomic_store(&ntouch, 0);
@@ -211,6 +276,8 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
         }
         double gap = o->gap_ms + o->jitter_ms * (rand() / (double)RAND_MAX);
         sleep_ms(gap);
+        if (o->driver_trace && (i + 1) % 20 == 0)
+            driver_trace_read(o->driver_trace, 0); // drain before the ring fills
         if (!o->quiet && (i + 1) % 10 == 0) {
             printf("  %d/%d\r", i + 1, o->count);
             fflush(stdout);
@@ -220,6 +287,8 @@ out:
     sleep_ms(300); // late release events
     atomic_store(&stop_reader, 1);
     pthread_join(rd_thread, NULL);
+    if (o->driver_trace)
+        driver_trace_read(o->driver_trace, 0);
     {
         tapster_clock_t c2 = clk;
         if (tapster_clock_sync(t, 200, &c2, 1) == 0)
@@ -233,7 +302,11 @@ out:
     double *held = malloc(sizeof(double) * (size_t)o->count);
     double *rdl = malloc(sizeof(double) * (size_t)o->count);
     double *app = malloc(sizeof(double) * (size_t)o->count);
-    int nd = 0, nu = 0, nh = 0, nr = 0, missed = 0, used = 0;
+    int nd = 0, nu = 0, nh = 0, nr = 0, missed = 0, used = 0, ns = 0;
+    double *s_int = malloc(sizeof(double) * (size_t)o->count);
+    double *s_thr = malloc(sizeof(double) * (size_t)o->count);
+    double *s_rd = malloc(sizeof(double) * (size_t)o->count);
+    double *s_rep = malloc(sizeof(double) * (size_t)o->count);
     FILE *csv = o->csv ? fopen(o->csv, "w") : NULL;
     if (o->csv && !csv)
         fprintf(stderr, "tapsterctl: %s: %s\n", o->csv, strerror(errno));
@@ -258,6 +331,13 @@ out:
         } else {
             used++;
             ld[nd++] = (double)(td->t_ns - hd) / 1e6;
+            const drv_rec_t *dr = o->driver_trace ? driver_trace_find(td->t_ns) : NULL;
+            if (dr && dr->irq && dr->irq > hd) {
+                s_int[ns] = (double)(dr->irq - hd) / 1e6;
+                s_thr[ns] = (double)(dr->thread - dr->irq) / 1e6;
+                s_rd[ns] = (double)(dr->read - dr->thread) / 1e6;
+                s_rep[ns++] = (double)(dr->post - dr->read) / 1e6;
+            }
             rdl[nr] = (double)(td->rd_ns - td->t_ns) / 1e6;
             app[nr++] = (double)(td->rd_ns - hd) / 1e6;
         }
@@ -292,6 +372,16 @@ out:
     stats("touch held (evdev)", held, nh);
     stats("kernel event -> app read", rdl, nr);
     stats("tip down -> app read", app, nr);
+    if (o->driver_trace) {
+        printf("driver stages (%s, %d of %d touches matched, %d records%s):\n", o->driver_trace,
+               ns, used, ndrv, drv_lost ? ", some LOST" : "");
+        stats("  tip down -> INT", s_int, ns);
+        stats("  INT -> IRQ thread", s_thr, ns);
+        stats("  thread -> I2C read done", s_rd, ns);
+        stats("  read -> input_sync", s_rep, ns);
+    }
+    free(s_int), free(s_thr), free(s_rd), free(s_rep), free(drv);
+    drv = NULL;
     free(ld), free(lu), free(held), free(rdl), free(app), free(down_us), free(up_us), free(got);
     return missed ? 2 : 0;
 }

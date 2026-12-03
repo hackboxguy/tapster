@@ -61,7 +61,8 @@ static void usage(void)
          "      --drift-s=S            sync: resync after S seconds\n"
          "  -q, --quiet                less output\n"
          "  latency options: --evdev=/dev/input/eventN, --gap-ms=MS (250),\n"
-         "      --jitter-ms=MS (50, random extra gap), --csv=FILE, -v (per tap)\n");
+         "      --jitter-ms=MS (50, random extra gap), --csv=FILE, -v (per tap),\n"
+         "      --driver-trace=/proc/himax_mmi_latency (driver stage breakdown)\n");
 }
 
 static int parse_tips(const char *s, uint8_t *mask)
@@ -294,7 +295,7 @@ int main(int argc, char **argv)
         {"quiet", no_argument, 0, 'q'}, {"host-time", no_argument, 0, 'H'},
         {"evdev", required_argument, 0, 'E'}, {"gap-ms", required_argument, 0, 'G'},
         {"jitter-ms", required_argument, 0, 'J'}, {"csv", required_argument, 0, 'C'},
-        {"verbose", no_argument, 0, 'v'},
+        {"verbose", no_argument, 0, 'v'}, {"driver-trace", required_argument, 0, 'R'},
         {"samples", required_argument, 0, 'S'}, {"drift-s", required_argument, 0, 'D'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
     int c;
     while ((c = getopt_long(argc, argv, "d:t:w:p:n:qhHv", opts, NULL)) != -1) {
@@ -316,6 +317,7 @@ int main(int argc, char **argv)
         case 'G': lat.gap_ms = atof(optarg); break;
         case 'J': lat.jitter_ms = atof(optarg); break;
         case 'C': lat.csv = optarg; break;
+        case 'R': lat.driver_trace = optarg; break;
         case 'v': lat.verbose = 1; break;
         case 'S': sync_samples = atoi(optarg); break;
         case 'D': drift_s = atof(optarg); break;

@@ -434,6 +434,20 @@ touch down min 30.1 / median 34.7 / mean 34.4 / p95 37.8 / max 38.7 ms,
 tip up → touch up 13.7–21.9 ms. Agrees with the two-host method. The panel
 sees a 50 ms press as 4 scans (33.8 ms) or occasionally 3 (25 ms).
 
+**Driver stages** (br-wrapper himax drivers, optional `latency_trace`, read with
+`tapsterctl latency --driver-trace=/proc/himax_mmi_latency`; 150 taps):
+
+| Stage | median | range |
+|---|---|---|
+| tip down → INT (touch controller) | 26.8 ms | 22.9–47.9 |
+| INT → IRQ thread | 0.02 ms | 0.01–0.06 |
+| IRQ thread → I2C read done | **7.13 ms** | 7.12–7.22 (every frame) |
+| read → `input_sync` | 0.05 ms | 0.04–0.11 |
+| evdev → application `read()` | 0.05 ms | nice 0 / -20 / SCHED_FIFO alike |
+
+Scheduling priority of the reading process does not matter on an idle Pi;
+the I2C read of each touch report (through FPDLink) is ~21 % of the latency.
+
 ### 7.2 Mode A — device-only latency (µs)
 
 `SET_CAPTURE(INT)`; latency = `CAPTURE.time − EDGE(rise).time`. Both stamps come

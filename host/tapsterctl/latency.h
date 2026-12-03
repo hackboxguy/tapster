@@ -12,6 +12,7 @@ typedef struct {
     double      gap_ms;     // pause after each tap ...
     double      jitter_ms;  // ... plus uniform random 0..jitter
     const char *csv;        // per-tap results (optional)
+    const char *driver_trace; // e.g. /proc/himax_mmi_latency (optional)
     int         verbose, quiet;
 } latency_opts_t;
 
