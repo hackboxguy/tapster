@@ -339,7 +339,7 @@ duration is quantised. `count` = number of pulses (1–255); `0` = repeat until
 |---|---|---|
 | `0xC0` | `EDGE` | tip u8, level u8, device time u32 — a PULSE edge, as executed |
 | `0xC1` | `CAPTURE` | input u8, level u8, device time u32 — INT / MCU_PULSE edge |
-| `0xC2` | `INIT_DONE` | tip_mask u8, ok_mask u8 |
+| `0xC2` | `INIT_DONE` | tip_mask u8, ok_mask u8, verified_mask u8 (armed state confirmed via MCU_PULSE) |
 | `0xC3` | `PULSE_DONE` | tip_mask u8, pulses u16 |
 | `0xC4` | `SAFETY` | tip_mask u8, reason u8 (max press, USB suspend/reset, watchdog) |
 | `0xC5` | `OVERFLOW` | lost u16 — event queue overflowed |
@@ -372,8 +372,10 @@ Variant ids: `1` rp2040-zero, `2` digispark-attiny85.
    pull-down on PULSE covers the time before that.
 2. **Max press:** PULSE high longer than `max_press_ms` (default 10 s) →
    released, `SAFETY` event.
-3. **USB loss:** bus reset, suspend or disconnect → all tips released, all
-   activity aborted.
+3. **USB loss:** bus reset or disconnect → all tips released, all activity
+   aborted. **Suspend** (e.g. Linux suspending an idle HID device after the
+   host program exits) → only open-ended activity stops (endless trains,
+   manually held PULSE); bounded trains and `TIP_INIT` complete.
 4. **Watchdog** on every variant; on reset the boot state applies.
 5. ON/PLAY are never driven high.
 
@@ -500,6 +502,17 @@ tapsterctl latency --tips=0 --input=/dev/input/eventX --count=100 \
   using `libtapster`.
 
 ---
+
+## 9a. Building and flashing (rp2040-zero)
+
+```sh
+cmake -S firmware/boards/rp2040-zero -B build/rp2040-zero   # fetches Pico SDK 2.3.1
+cmake --build build/rp2040-zero -j
+make -C firmware/common/test                                # core unit tests
+cmake -S host -B build/host && cmake --build build/host -j  # libtapster + tapsterctl
+sudo tools/install-udev.sh                                  # once per host
+sudo tools/flash-rp2040.sh                                  # board in BOOTSEL / after `tapsterctl bootloader`
+```
 
 ## 10. Milestones
 

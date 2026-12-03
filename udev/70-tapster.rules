@@ -1,0 +1,7 @@
+# SPDX-License-Identifier: GPL-2.0-or-later
+# tapster USB touch actuators: give users access to the HID control interface.
+#   - group "users": exists on Arch, Debian and Raspberry Pi OS; covers ssh /
+#     headless logins (e.g. 'pi')
+#   - uaccess: additionally the user at the local seat (desktop)
+# Install: sudo tools/install-udev.sh
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", ATTRS{product}=="tapster*", MODE="0660", GROUP="users", TAG+="uaccess"
