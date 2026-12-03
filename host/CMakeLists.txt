@@ -9,9 +9,9 @@ set(CMAKE_C_STANDARD 11)
 
 find_package(PkgConfig REQUIRED)
 if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    pkg_check_modules(HIDAPI REQUIRED IMPORTED_TARGET hidapi-hidraw>=0.14)
+    pkg_check_modules(HIDAPI REQUIRED IMPORTED_TARGET hidapi-hidraw>=0.10)
 else ()
-    pkg_check_modules(HIDAPI REQUIRED IMPORTED_TARGET hidapi>=0.14)
+    pkg_check_modules(HIDAPI REQUIRED IMPORTED_TARGET hidapi>=0.10)
 endif ()
 
 set(TAPSTER_PROTO_DIR ${CMAKE_CURRENT_LIST_DIR}/../firmware/common)

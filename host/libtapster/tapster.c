@@ -109,11 +109,13 @@ int tapster_enumerate(tapster_devinfo_t *list, int max)
 }
 
 // Report sizes from the HID report descriptor (sum of Input / Output fields).
+// hidapi < 0.14 (e.g. Debian bookworm) cannot read the descriptor: assume 64.
 static void parse_report_sizes(tapster_t *t)
 {
+    t->in_size = t->out_size = DEFAULT_REPORT;
+#if defined(HID_API_VERSION) && HID_API_VERSION >= HID_API_MAKE_VERSION(0, 14, 0)
     unsigned char desc[HID_API_MAX_REPORT_DESCRIPTOR_SIZE];
     int len = hid_get_report_descriptor(t->dev, desc, sizeof(desc));
-    t->in_size = t->out_size = DEFAULT_REPORT;
     if (len <= 0)
         return;
     uint32_t rsize = 0, rcount = 0, in_bits = 0, out_bits = 0;
@@ -142,6 +144,7 @@ static void parse_report_sizes(tapster_t *t)
         t->in_size = (int)(in_bits / 8);
     if (out_bits >= 8 * TP_MSG_SIZE)
         t->out_size = (int)(out_bits / 8);
+#endif
 }
 
 tapster_t *tapster_open(const char *path_or_serial, int *err)
