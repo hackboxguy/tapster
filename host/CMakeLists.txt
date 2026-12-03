@@ -26,7 +26,8 @@ set_target_properties(tapster PROPERTIES
     PUBLIC_HEADER "libtapster/tapster.h;${TAPSTER_PROTO_DIR}/tapster_proto.h")
 
 add_executable(tapsterctl tapsterctl/tapsterctl.c tapsterctl/latency.c)
-target_link_libraries(tapsterctl PRIVATE m)
+find_package(Threads REQUIRED)
+target_link_libraries(tapsterctl PRIVATE m Threads::Threads)
 target_link_libraries(tapsterctl PRIVATE tapster)
 target_compile_options(tapsterctl PRIVATE -Wall -Wextra)
 

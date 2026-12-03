@@ -19,10 +19,14 @@
 #include <linux/input.h>
 #include <math.h>
 #include <poll.h>
+#include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/resource.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -30,13 +34,15 @@
 #define MATCH_WINDOW_NS 500000000ull // a touch must follow its edge within 500 ms
 
 typedef struct {
-    uint64_t t_ns;
+    uint64_t t_ns;    // kernel event timestamp
+    uint64_t rd_ns;   // when read() returned it to this process
     int      down;    // 1 = touch down, 0 = up
     int      x, y;
 } touch_t;
 
 static touch_t touches[MAX_TOUCH];
-static int     ntouch;
+static atomic_int ntouch;
+static atomic_int stop_reader;
 static int     have_btn_touch; // driver reports BTN_TOUCH (else use tracking id)
 static int     cur_x = -1, cur_y = -1;
 
@@ -47,6 +53,7 @@ static void evdev_drain(int fd)
         ssize_t r = read(fd, ev, sizeof(ev));
         if (r <= 0)
             return;
+        uint64_t rd = tapster_host_ns();
         for (size_t i = 0; i < (size_t)r / sizeof(ev[0]); i++) {
             const struct input_event *e = &ev[i];
             uint64_t t = (uint64_t)e->input_event_sec * 1000000000ull +
@@ -61,27 +68,50 @@ static void evdev_drain(int fd)
                 down = e->value != 0;
             } else if (e->type == EV_ABS && e->code == ABS_MT_TRACKING_ID && !have_btn_touch)
                 down = e->value >= 0;
-            if (down >= 0 && ntouch < MAX_TOUCH) {
+            int n = atomic_load(&ntouch);
+            if (down >= 0 && n < MAX_TOUCH) {
                 // position arrives in the same SYN frame, usually before the key
-                touches[ntouch++] = (touch_t){t, down, cur_x, cur_y};
+                touches[n] = (touch_t){t, rd, down, cur_x, cur_y};
+                atomic_store(&ntouch, n + 1);
             }
         }
     }
 }
 
-// Wait up to ms, reading evdev meanwhile.
-static void wait_ms(int fd, double ms)
+// Reader thread: blocks in poll() on the evdev fd and reads each event as
+// soon as it is delivered, like an application's input thread would.
+static void *reader(void *arg)
 {
-    uint64_t end = tapster_host_ns() + (uint64_t)(ms * 1e6);
-    for (;;) {
-        int64_t left = (int64_t)(end - tapster_host_ns());
-        if (left <= 0)
-            break;
+    int fd = *(int *)arg;
+    while (!atomic_load(&stop_reader)) {
         struct pollfd p = {fd, POLLIN, 0};
-        poll(&p, 1, (int)(left / 1000000) + 1);
-        evdev_drain(fd);
+        if (poll(&p, 1, 50) > 0)
+            evdev_drain(fd);
     }
-    evdev_drain(fd);
+    return NULL;
+}
+
+static void sleep_ms(double ms)
+{
+    struct timespec ts = {(time_t)(ms / 1000), (long)(fmod(ms, 1000.0) * 1e6)};
+    while (nanosleep(&ts, &ts) && errno == EINTR) {
+    }
+}
+
+static const char *sched_desc(void)
+{
+    static char buf[64];
+    int pol = sched_getscheduler(0);
+    struct sched_param sp;
+    sched_getparam(0, &sp);
+    errno = 0;
+    int nice_v = getpriority(PRIO_PROCESS, 0);
+    if (pol == SCHED_FIFO || pol == SCHED_RR)
+        snprintf(buf, sizeof(buf), "%s prio %d", pol == SCHED_FIFO ? "SCHED_FIFO" : "SCHED_RR",
+                 sp.sched_priority);
+    else
+        snprintf(buf, sizeof(buf), "SCHED_OTHER nice %d", nice_v);
+    return buf;
 }
 
 static int cmp_dbl(const void *a, const void *b)
@@ -138,7 +168,15 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
     }
     srand((unsigned)tapster_host_ns());
     evdev_drain(fd);
-    ntouch = 0;
+    atomic_store(&ntouch, 0);
+    atomic_store(&stop_reader, 0);
+    pthread_t rd_thread;
+    if (pthread_create(&rd_thread, NULL, reader, &fd) != 0) {
+        fprintf(stderr, "tapsterctl: cannot start evdev reader thread\n");
+        close(fd);
+        return 1;
+    }
+    printf("scheduling: %s (evdev reader thread inherits it)\n", sched_desc());
     printf("latency: %d taps of %.1f ms on tip mask 0x%02x, gap %.0f + 0..%.0f ms, touches from "
            "%s (%s)\n",
            o->count, o->width_ms, o->tips, o->gap_ms, o->jitter_ms, o->evdev, name);
@@ -155,7 +193,6 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
         for (;;) {
             tapster_event_t ev;
             int r = tapster_next_event(t, &ev, 5);
-            evdev_drain(fd);
             if (r == TAPSTER_OK && ev.seq == seq) {
                 if (ev.type == TP_EV_EDGE && ev.u.edge.level)
                     down_us[i] = ev.u.edge.time_us, got[i] |= 1;
@@ -173,14 +210,16 @@ int cmd_latency(tapster_t *t, const latency_opts_t *o)
             }
         }
         double gap = o->gap_ms + o->jitter_ms * (rand() / (double)RAND_MAX);
-        wait_ms(fd, gap);
+        sleep_ms(gap);
         if (!o->quiet && (i + 1) % 10 == 0) {
             printf("  %d/%d\r", i + 1, o->count);
             fflush(stdout);
         }
     }
 out:
-    wait_ms(fd, 300); // late release events
+    sleep_ms(300); // late release events
+    atomic_store(&stop_reader, 1);
+    pthread_join(rd_thread, NULL);
     {
         tapster_clock_t c2 = clk;
         if (tapster_clock_sync(t, 200, &c2, 1) == 0)
@@ -192,7 +231,9 @@ out:
     double *ld = malloc(sizeof(double) * (size_t)o->count);
     double *lu = malloc(sizeof(double) * (size_t)o->count);
     double *held = malloc(sizeof(double) * (size_t)o->count);
-    int nd = 0, nu = 0, nh = 0, missed = 0, used = 0;
+    double *rdl = malloc(sizeof(double) * (size_t)o->count);
+    double *app = malloc(sizeof(double) * (size_t)o->count);
+    int nd = 0, nu = 0, nh = 0, nr = 0, missed = 0, used = 0;
     FILE *csv = o->csv ? fopen(o->csv, "w") : NULL;
     if (o->csv && !csv)
         fprintf(stderr, "tapsterctl: %s: %s\n", o->csv, strerror(errno));
@@ -217,6 +258,8 @@ out:
         } else {
             used++;
             ld[nd++] = (double)(td->t_ns - hd) / 1e6;
+            rdl[nr] = (double)(td->rd_ns - td->t_ns) / 1e6;
+            app[nr++] = (double)(td->rd_ns - hd) / 1e6;
         }
         if (tu)
             lu[nu++] = (double)(tu->t_ns - hu) / 1e6;
@@ -247,7 +290,9 @@ out:
     stats("tip down -> touch down", ld, nd);
     stats("tip up   -> touch up", lu, nu);
     stats("touch held (evdev)", held, nh);
-    free(ld), free(lu), free(held), free(down_us), free(up_us), free(got);
+    stats("kernel event -> app read", rdl, nr);
+    stats("tip down -> app read", app, nr);
+    free(ld), free(lu), free(held), free(rdl), free(app), free(down_us), free(up_us), free(got);
     return missed ? 2 : 0;
 }
 
