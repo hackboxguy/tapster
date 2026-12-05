@@ -87,12 +87,21 @@ static int parse_tips(const char *s, uint8_t *mask)
 
 static void print_mask(const char *label, uint8_t m)
 {
-    printf("  %-8s", label);
-    if (!m)
-        printf(" -");
+    // "armed: tip 0", "armed: tips 0,2", "armed: none"
+    char lbl[16];
+    snprintf(lbl, sizeof lbl, "%s:", label);
+    printf("  %-7s", lbl);
+    if (!m) {
+        printf(" none\n");
+        return;
+    }
+    printf(" %s", (m & (m - 1)) ? "tips " : "tip ");
+    const char *sep = "";
     for (int i = 0; i < TP_MAX_TIPS; i++)
-        if (m & (1u << i))
-            printf(" %d", i);
+        if (m & (1u << i)) {
+            printf("%s%d", sep, i);
+            sep = ",";
+        }
     printf("\n");
 }
 
