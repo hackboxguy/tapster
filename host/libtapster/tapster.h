@@ -89,6 +89,12 @@ int tapster_status(tapster_t *t, tapster_status_t *st);
 int tapster_time(tapster_t *t, uint64_t *dev_us, uint64_t *host_t1_ns, uint64_t *host_t2_ns);
 
 int tapster_set_limits(tapster_t *t, uint16_t max_press_ms);
+// Host keep-alive (TP_FEAT_HOST_TIMEOUT): with timeout_ms != 0 (200..60000),
+// the device releases endless trains and lines held by SET_LEVEL when no
+// command arrives for timeout_ms (SAFETY event, reason HOST_TIMEOUT); any
+// command, e.g. tapster_status(), keeps it alive. 0 = off (power-on default).
+// TAPSTER_E_UNSUPPORTED on firmware without the feature. *in_force may be NULL.
+int tapster_set_host_timeout(tapster_t *t, uint16_t timeout_ms, uint16_t *in_force);
 int tapster_set_events(tapster_t *t, uint16_t mask);
 int tapster_tip_timing(tapster_t *t, uint8_t tips, uint16_t press_ms, uint16_t settle_ms);
 

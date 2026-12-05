@@ -79,6 +79,14 @@ static const tp_board_t board = {
     .variant = TP_VARIANT_RP2040_ZERO, .ntips = 1, .tips = tip_cfg, .probe_pin = PIN_PROBE,
     .report_size = 64,
     .features = TP_FEAT_EDGE_TIMESTAMPS | TP_FEAT_TIME_SYNC | TP_FEAT_PROBE_OUT |
+                TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK | TP_FEAT_HOST_TIMEOUT,
+    .fw_major = 0, .fw_minor = 1,
+};
+// Same board without the keep-alive feature (like firmware 0.2.0).
+static const tp_board_t board_old = {
+    .variant = TP_VARIANT_RP2040_ZERO, .ntips = 1, .tips = tip_cfg, .probe_pin = PIN_PROBE,
+    .report_size = 64,
+    .features = TP_FEAT_EDGE_TIMESTAMPS | TP_FEAT_TIME_SYNC | TP_FEAT_PROBE_OUT |
                 TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK,
     .fw_major = 0, .fw_minor = 1,
 };
@@ -369,6 +377,146 @@ static void test_bootloader(void)
     CHECK(clicker == C_OFF, "tip not left OFF before reboot (state %d)", clicker);
 }
 
+
+static int find_safety(uint8_t reason, int from)
+{
+    for (int i = from; i < nmsgs; i++)
+        if (msgs[i][0] == TP_EV_SAFETY && msgs[i][3] == reason)
+            return i;
+    return -1;
+}
+
+static int count_edges(uint8_t seq, int from)
+{
+    int n = 0;
+    for (int i = from; i < nmsgs; i++)
+        n += msgs[i][0] == TP_EV_EDGE && msgs[i][1] == seq;
+    return n;
+}
+
+static int set_host_timeout(uint16_t v, uint8_t seq, uint16_t *in_force)
+{
+    uint8_t a[2];
+    tp_put_u16(a, v);
+    send(TP_CMD_SET_HOST_TIMEOUT, seq, a, 2);
+    int r = find(TP_RESPONSE(TP_CMD_SET_HOST_TIMEOUT), seq, 0);
+    if (r < 0)
+        return -1;
+    if (in_force)
+        *in_force = tp_get_u16(&msgs[r][3]);
+    return msgs[r][2];
+}
+
+static void test_host_timeout(void)
+{
+    printf("test_host_timeout\n");
+    reset(C_PLAYING);
+    uint16_t v = 0xFFFF;
+    CHECK(set_host_timeout(100, 1, &v) == TP_BAD_ARG && v == 0, "100 ms accepted (in force %u)", v);
+    CHECK(set_host_timeout(60001, 2, &v) == TP_BAD_ARG && v == 0, "60001 ms accepted");
+    CHECK(set_host_timeout(500, 3, &v) == TP_OK && v == 500, "500 ms not set (%u)", v);
+
+    // endless train kept alive by GET_STATUS, then the host goes quiet
+    uint8_t a[6] = {0x01, 0x10, 0x00, 0x20, 0x00, 0}; // 1.6 ms / 3.2 ms, endless
+    send(TP_CMD_PULSE, 10, a, 6);
+    for (int k = 0; k < 10; k++) {
+        run_us(200000);
+        send(TP_CMD_GET_STATUS, 11, NULL, 0);
+    }
+    CHECK(find_safety(TP_SAFETY_HOST_TIMEOUT, 0) < 0, "timed out despite keep-alive");
+    int mark = nmsgs;
+    run_us(400000);
+    CHECK(count_edges(10, mark) > 0, "train stopped before the timeout");
+    run_us(300000); // now > 500 ms since the last OUT report
+    int r = find_safety(TP_SAFETY_HOST_TIMEOUT, 0);
+    CHECK(r >= 0 && msgs[r][2] == 0x01, "no HOST_TIMEOUT SAFETY for tip 0");
+    CHECK((out_pins & 1) == 0, "PULSE high after host timeout");
+    mark = nmsgs;
+    run_us(100000);
+    CHECK(count_edges(10, mark) == 0, "edges after host timeout");
+    CHECK(!timer_armed, "timer still armed after host timeout");
+
+    // a bounded train is not affected
+    uint8_t b[6] = {0x01, 100, 0, 0xF4, 0x01, 20}; // 10 ms / 50 ms x 20 = 1 s
+    nmsgs = 0;
+    send(TP_CMD_PULSE, 12, b, 6);
+    run_us(1500000);
+    r = find(TP_EV_PULSE_DONE, 12, 0);
+    CHECK(r >= 0 && tp_get_u16(&msgs[r][3]) == 20, "bounded train cut short");
+    CHECK(find_safety(TP_SAFETY_HOST_TIMEOUT, 0) < 0, "HOST_TIMEOUT on a bounded train");
+
+    // held PULSE level
+    nmsgs = 0;
+    uint8_t lv[3] = {0x01, TP_SIG_PULSE, 1};
+    send(TP_CMD_SET_LEVEL, 13, lv, 3);
+    run_us(400000);
+    CHECK((out_pins & 1) == 1, "held PULSE released early");
+    run_us(200000);
+    CHECK((out_pins & 1) == 0, "held PULSE not released by host timeout");
+    CHECK(find_safety(TP_SAFETY_HOST_TIMEOUT, 0) >= 0, "no SAFETY for held PULSE");
+
+    // held ON button
+    nmsgs = 0;
+    uint8_t on[3] = {0x01, TP_SIG_ON, 1};
+    send(TP_CMD_SET_LEVEL, 14, on, 3);
+    CHECK(pressed[PIN_ON], "ON not pressed");
+    run_us(600000);
+    CHECK(!pressed[PIN_ON], "held ON not released by host timeout");
+    CHECK(find_safety(TP_SAFETY_HOST_TIMEOUT, 0) >= 0, "no SAFETY for held ON");
+
+    // timeout off: a held level stays
+    CHECK(set_host_timeout(0, 15, &v) == TP_OK && v == 0, "timeout not switched off");
+    send(TP_CMD_SET_LEVEL, 16, lv, 3);
+    run_us(700000);
+    CHECK((out_pins & 1) == 1, "held PULSE released with timeout off");
+    lv[2] = 0;
+    send(TP_CMD_SET_LEVEL, 17, lv, 3);
+
+    // USB reset switches the timeout off
+    CHECK(set_host_timeout(500, 18, NULL) == TP_OK, "set 500");
+    core_usb_lost(true);
+    nmsgs = 0;
+    lv[2] = 1;
+    send(TP_CMD_SET_LEVEL, 19, lv, 3);
+    run_us(700000);
+    CHECK((out_pins & 1) == 1, "timeout still active after USB reset");
+    lv[2] = 0;
+    send(TP_CMD_SET_LEVEL, 20, lv, 3);
+}
+
+static void test_button_max_press(void)
+{
+    printf("test_button_max_press\n");
+    reset(C_PLAYING);
+    uint8_t lim[2] = {0xF4, 0x01}; // 500 ms
+    send(TP_CMD_SET_LIMITS, 1, lim, 2);
+    uint8_t pl[3] = {0x01, TP_SIG_PLAY, 1};
+    send(TP_CMD_SET_LEVEL, 2, pl, 3);
+    CHECK(pressed[PIN_PLAY], "PLAY not pressed");
+    run_us(400000);
+    CHECK(pressed[PIN_PLAY], "PLAY released early");
+    run_us(200000);
+    CHECK(!pressed[PIN_PLAY], "held PLAY not released by max press");
+    int r = find_safety(TP_SAFETY_MAX_PRESS, 0);
+    CHECK(r >= 0 && msgs[r][2] == 0x01, "no MAX_PRESS SAFETY for PLAY");
+    // ABORT also releases a held button
+    send(TP_CMD_SET_LEVEL, 3, pl, 3);
+    uint8_t ab[1] = {0};
+    send(TP_CMD_ABORT, 4, ab, 1);
+    CHECK(!pressed[PIN_PLAY], "ABORT did not release PLAY");
+    uint8_t lim2[2] = {0x10, 0x27};
+    send(TP_CMD_SET_LIMITS, 5, lim2, 2);
+}
+
+static void test_host_timeout_unsupported(void)
+{
+    printf("test_host_timeout (firmware without the feature)\n");
+    core_init(&board_old);
+    nmsgs = 0;
+    CHECK(set_host_timeout(2000, 1, NULL) == TP_UNSUPPORTED, "not UNSUPPORTED without the feature");
+    core_init(&board);
+}
+
 int main(void)
 {
     core_init(&board);
@@ -383,6 +531,9 @@ int main(void)
     init_case("from OFF", C_OFF, 1, 2);
     test_tip_init_failure();
     test_bootloader();
+    test_host_timeout();
+    test_button_max_press();
+    test_host_timeout_unsupported();
     printf(failures ? "\n%d FAILURE(S)\n" : "\nall tests passed\n", failures);
     return failures ? 1 : 0;
 }

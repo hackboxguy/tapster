@@ -16,7 +16,7 @@
 #include "hal.h"
 
 #define FW_MAJOR 0
-#define FW_MINOR 2
+#define FW_MINOR 3
 #define FW_PATCH 0
 
 #define PIN_PROBE 15
@@ -33,7 +33,8 @@ static const tp_board_t board = {
     .probe_pin   = PIN_PROBE,
     .report_size = 64,
     .features    = TP_FEAT_EDGE_TIMESTAMPS | TP_FEAT_TIME_SYNC | TP_FEAT_PROBE_OUT |
-                   TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK | TP_FEAT_TIME_TX,
+                   TP_FEAT_BOOTLOADER_CMD | TP_FEAT_TIP_READBACK | TP_FEAT_TIME_TX |
+                   TP_FEAT_HOST_TIMEOUT,
     .fw_major    = FW_MAJOR,
     .fw_minor    = FW_MINOR,
     .fw_patch    = FW_PATCH,

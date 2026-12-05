@@ -51,6 +51,8 @@ typedef struct {
     int8_t   job;           // index into jobs[], -1 = none
     bool     manual_high;
     uint64_t manual_since;
+    uint8_t  btn_held;      // ON/PLAY held by SET_LEVEL: BTN_ON | BTN_PLAY
+    uint64_t btn_since;
     // MCU_PULSE readback
     bool     rb_level;
     uint8_t  rb_edges;
@@ -73,6 +75,15 @@ static volatile uint16_t q_lost;
 
 static uint16_t ev_mask = TP_EVMASK_ALL;
 static uint16_t max_press_ms = DEFAULT_MAX_PRESS_MS;
+
+// Host keep-alive: with a non-zero timeout, open-ended activity (endless
+// trains, lines held by SET_LEVEL) is released when no OUT report arrives
+// for host_timeout_ms. Off after power-on and USB reset.
+static uint16_t host_timeout_ms;
+static uint64_t last_out_us;
+
+#define BTN_ON   (1u << 0)
+#define BTN_PLAY (1u << 1)
 
 static uint8_t probe_mode = TP_PROBE_OFF;
 static uint8_t probe_arg;
@@ -317,6 +328,28 @@ static uint8_t cmd_pulse(const uint8_t *m)
     return TP_OK;
 }
 
+// Release ON/PLAY lines held by SET_LEVEL (not the TIP_INIT presses).
+static void release_buttons(int i)
+{
+    if (tips[i].btn_held & BTN_ON)
+        hal_pin_button(B->tips[i].on, false);
+    if (tips[i].btn_held & BTN_PLAY)
+        hal_pin_button(B->tips[i].play, false);
+    tips[i].btn_held = 0;
+}
+
+// Tips with open-ended activity: an endless train, or a line held by SET_LEVEL.
+static uint8_t open_ended_mask(void)
+{
+    uint8_t m = 0;
+    for (int i = 0; i < B->ntips; i++) {
+        int j = tips[i].job;
+        if (tips[i].manual_high || tips[i].btn_held || (j >= 0 && jobs[j].active && jobs[j].infinite))
+            m |= 1u << i;
+    }
+    return m;
+}
+
 static void abort_tips(uint8_t mask)
 {
     uint32_t s = hal_irq_save();
@@ -344,6 +377,7 @@ static void abort_tips(uint8_t mask)
             set_pulse_level(1u << i, false);
             tips[i].manual_high = false;
         }
+        release_buttons(i);
         if (tips[i].ist != I_IDLE && tips[i].ist != I_DONE) {
             hal_pin_button(B->tips[i].on, false);
             hal_pin_button(B->tips[i].play, false);
@@ -453,6 +487,7 @@ static uint8_t cmd_tip_init(const uint8_t *m)
             continue;
         tips[i].ok = tips[i].verified = tips[i].armed = false;
         set_pulse_level(1u << i, false);
+        release_buttons(i); // TIP_INIT takes over ON/PLAY
         init_enter(i, B->tips[i].mcu_pulse != TP_NO_PIN ? I_CHECK0 : I_ON_PRESS, now);
     }
     return TP_OK;
@@ -518,7 +553,15 @@ static uint8_t cmd_set_level(const uint8_t *m)
             tips[i].manual_high = level;
             tips[i].manual_since = now;
         } else {
+            uint8_t bit = sig == TP_SIG_ON ? BTN_ON : BTN_PLAY;
             hal_pin_button(sig == TP_SIG_ON ? c->on : c->play, level);
+            if (level) {
+                if (!tips[i].btn_held)
+                    tips[i].btn_since = now;
+                tips[i].btn_held |= bit;
+            } else {
+                tips[i].btn_held &= (uint8_t)~bit;
+            }
         }
     }
     return TP_OK;
@@ -575,6 +618,21 @@ static void handle_msg(const uint8_t *m)
             st = TP_BAD_ARG;
         else
             max_press_ms = v;
+        break;
+    }
+    case TP_CMD_SET_HOST_TIMEOUT: {
+        uint16_t v = tp_get_u16(&m[2]);
+        if (!(B->features & TP_FEAT_HOST_TIMEOUT))
+            st = TP_UNSUPPORTED;
+        else if (v != 0 && (v < TP_HOST_TIMEOUT_MIN || v > TP_HOST_TIMEOUT_MAX))
+            st = TP_BAD_ARG;
+        else
+            host_timeout_ms = v;
+        if (st != TP_UNSUPPORTED) {
+            tp_put_u16(d, host_timeout_ms);
+            respond(op, seq, st, d, 2);
+            return;
+        }
         break;
     }
     case TP_CMD_TIP_TIMING: {
@@ -659,10 +717,13 @@ void core_init(const tp_board_t *board)
         tips[i].ist_t = now;
     }
     q_head = q_tail = q_lost = 0;
+    host_timeout_ms = 0;
+    last_out_us = now;
 }
 
 void core_handle_report(const uint8_t *buf, size_t len)
 {
+    last_out_us = hal_now_us(); // any OUT report counts as keep-alive
     for (size_t off = 0; off + TP_MSG_SIZE <= len; off += TP_MSG_SIZE) {
         if (buf[off] == 0)
             break;
@@ -722,6 +783,25 @@ void core_poll(void)
             hal_irq_restore(s);
             tips[i].manual_high = false;
             uint8_t a[2] = {(uint8_t)(1u << i), TP_SAFETY_MAX_PRESS};
+            event(TP_EV_SAFETY, 0, TP_EVMASK_SAFETY, a, 2);
+        }
+    }
+
+    // Safety: ON/PLAY held by SET_LEVEL too long
+    for (int i = 0; i < B->ntips; i++) {
+        if (tips[i].btn_held && now - tips[i].btn_since > ms(max_press_ms)) {
+            release_buttons(i);
+            uint8_t a[2] = {(uint8_t)(1u << i), TP_SAFETY_MAX_PRESS};
+            event(TP_EV_SAFETY, 0, TP_EVMASK_SAFETY, a, 2);
+        }
+    }
+
+    // Safety: host keep-alive expired -> release open-ended activity
+    if (host_timeout_ms && now - last_out_us > ms(host_timeout_ms)) {
+        uint8_t m = open_ended_mask();
+        if (m) {
+            abort_tips(m);
+            uint8_t a[2] = {m, TP_SAFETY_HOST_TIMEOUT};
             event(TP_EV_SAFETY, 0, TP_EVMASK_SAFETY, a, 2);
         }
     }
@@ -793,6 +873,7 @@ void core_usb_lost(bool full)
             hal_irq_restore(s);
             tips[i].manual_high = false;
         }
+        release_buttons(i);
         if (!full)
             continue;
         if (B->tips[i].on != TP_NO_PIN)
@@ -802,6 +883,8 @@ void core_usb_lost(bool full)
         if (tips[i].ist != I_IDLE && tips[i].ist != I_DONE)
             tips[i].ist = I_DONE;
     }
-    if (full)
+    if (full) {
         init_active = false;
+        host_timeout_ms = 0;
+    }
 }

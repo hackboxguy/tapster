@@ -5,6 +5,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <getopt.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,6 +25,8 @@ static int sync_samples = 200;
 static double drift_s = 0;
 static latency_opts_t lat = {.gap_ms = 250, .jitter_ms = 50};
 static int count_set, width_set;
+static int host_timeout_ms = 2000;
+static volatile sig_atomic_t stop_req;
 
 static void usage(void)
 {
@@ -36,7 +39,9 @@ static void usage(void)
          "  init                       arm tips (ON -> PLAY, verified via MCU_PULSE)\n"
          "  tap                        pulse tips and print the edge timestamps\n"
          "  abort                      stop pulses / init on tips\n"
-         "  level <pulse|on|play> <0|1>  set a tip signal by hand (debug)\n"
+         "  level <pulse|on|play> <0|1>  set a tip signal by hand (debug); 1 stays\n"
+         "                             in the foreground until Ctrl-C when the\n"
+         "                             firmware has the host keep-alive\n"
          "  probe <off|mirror N|low|high>  scope probe output\n"
          "  time                       read the device clock (round trip)\n"
          "  sync                       sync the device clock to CLOCK_MONOTONIC and\n"
@@ -53,7 +58,10 @@ static void usage(void)
          "  -t, --tips=LIST            tips, e.g. 0 or 0,2 (default 0)\n"
          "  -w, --width-ms=MS          pulse width (default 50, 0.1 ms steps)\n"
          "  -p, --period-ms=MS         pulse period (default 200)\n"
-         "  -n, --count=N              pulses, 1..255, 0 = until abort (default 1)\n"
+         "  -n, --count=N              pulses, 1..255, 0 = until Ctrl-C / abort (default 1)\n"
+         "      --host-timeout=MS      keep-alive for -n 0 and 'level ... 1': the\n"
+         "                             device stops if tapsterctl dies (default 2000,\n"
+         "                             200..60000, 0 = off: run on until 'abort')\n"
          "      --timeout=S            init / tap timeout (default 20)\n"
          "  -H, --host-time            tap: print edges in host CLOCK_MONOTONIC\n"
          "                             seconds (synced before and after the run)\n"
@@ -136,7 +144,8 @@ static int cmd_info(tapster_t *t)
     static const char *variants[] = {"?", "rp2040-zero", "digispark-attiny85"};
     static const char *feats[] = {"edge-timestamps", "time-sync", "multi-tip", "sequence",
                                   "probe-out", "capture-int", "capture-mcu-pulse", "tip-power",
-                                  "photodiode", "bootloader-cmd", "tip-readback", "time-tx"};
+                                  "photodiode", "bootloader-cmd", "tip-readback", "time-tx",
+                                  "host-timeout"};
     printf("variant:   %s (%d)\n", c.variant < 3 ? variants[c.variant] : "?", c.variant);
     printf("firmware:  %d.%d.%d (build %d)\n", c.fw_major, c.fw_minor, c.fw_patch, c.fw_build);
     printf("protocol:  %d.%d, %d-byte reports\n", c.proto_major, c.proto_minor, c.report_size);
@@ -218,6 +227,94 @@ static int cmd_sync(tapster_t *t)
     return 0;
 }
 
+// ---- Host keep-alive ---------------------------------------------------------
+
+static void on_signal(int s)
+{
+    (void)s;
+    stop_req = 1;
+}
+
+// Switch the device's host timeout on for open-ended activity. Returns 1 when
+// the keep-alive is active, 0 when off or not supported (old behaviour), -1 on
+// error (already reported).
+static int keep_alive_start(tapster_t *t)
+{
+    if (host_timeout_ms == 0)
+        return 0;
+    tapster_caps_t c;
+    int e = tapster_info(t, &c);
+    if (e)
+        return fail("info", e), -1;
+    if (!(c.features & TP_FEAT_HOST_TIMEOUT)) {
+        fprintf(stderr, "note: firmware %d.%d.%d has no host keep-alive; the activity "
+                "continues after tapsterctl exits (stop it with 'tapsterctl abort')\n",
+                c.fw_major, c.fw_minor, c.fw_patch);
+        return 0;
+    }
+    if (host_timeout_ms < (int)TP_HOST_TIMEOUT_MIN || host_timeout_ms > (int)TP_HOST_TIMEOUT_MAX) {
+        fprintf(stderr, "tapsterctl: --host-timeout must be 0 or %u..%u\n",
+                TP_HOST_TIMEOUT_MIN, TP_HOST_TIMEOUT_MAX);
+        return -1;
+    }
+    if ((e = tapster_set_host_timeout(t, (uint16_t)host_timeout_ms, NULL)))
+        return fail("host-timeout", e), -1;
+    struct sigaction sa;
+    memset(&sa, 0, sizeof(sa));
+    sa.sa_handler = on_signal; // no SA_RESTART: wake the sleep at once
+    sigemptyset(&sa.sa_mask);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    sigaction(SIGHUP, &sa, NULL);
+    return 1;
+}
+
+// Keep the activity alive until Ctrl-C/SIGTERM, a SAFETY release, or (trains)
+// the tips are no longer busy. On a signal: stop the activity (ABORT or level
+// 0), then switch the host timeout off. sig < 0 = pulse train.
+static int keep_alive_loop(tapster_t *t, int sig)
+{
+    static const char *reasons[] = {"?", "max press", "USB", "watchdog", "host timeout"};
+    int interval_ms = host_timeout_ms / 4 < 500 ? host_timeout_ms / 4 : 500;
+    int rc = 0;
+    while (!stop_req) {
+        struct timespec ts = {interval_ms / 1000, (long)(interval_ms % 1000) * 1000000L};
+        nanosleep(&ts, NULL);
+        if (stop_req)
+            break;
+        tapster_status_t s;
+        int e = tapster_status(t, &s); // the keep-alive message
+        if (e) {
+            if (stop_req)
+                break; // interrupted by the signal
+            return fail("keep-alive", e);
+        }
+        if (sig < 0 && !(s.busy & tips)) {
+            printf("train ended (aborted elsewhere)\n");
+            goto off;
+        }
+        tapster_event_t ev;
+        while (tapster_next_event(t, &ev, 0) == TAPSTER_OK) {
+            if (ev.type == TP_EV_SAFETY && (ev.u.safety.tips & tips)) {
+                uint8_t r = ev.u.safety.reason;
+                printf("released by the device: %s\n", r < 5 ? reasons[r] : "?");
+                rc = 2;
+                goto off;
+            }
+        }
+    }
+    {
+        int e = sig < 0 ? tapster_abort(t, tips) : tapster_set_level(t, tips, (uint8_t)sig, 0);
+        if (e)
+            rc = fail("stop", e);
+        else
+            printf("stopped\n");
+    }
+off:
+    tapster_set_host_timeout(t, 0, NULL);
+    return rc;
+}
+
 typedef struct { uint8_t tip, level; uint32_t dev_us; } edge_t;
 
 static int cmd_tap(tapster_t *t)
@@ -238,13 +335,24 @@ static int cmd_tap(tapster_t *t)
         if (!edges)
             return 1;
     }
+    int ka = 0;
+    if (count == 0 && (ka = keep_alive_start(t)) < 0)
+        return 1;
     int e = tapster_pulse(t, tips, (uint32_t)(width_ms * 1000 + 0.5),
                           (uint32_t)(period_ms * 1000 + 0.5), (uint8_t)count, &seq);
-    if (e)
+    if (e) {
+        if (ka)
+            tapster_set_host_timeout(t, 0, NULL);
         return fail("tap", e);
+    }
     if (count == 0) {
-        printf("pulsing until 'tapsterctl abort'\n");
-        return 0;
+        if (!ka) {
+            printf("pulsing until 'tapsterctl abort'\n");
+            return 0;
+        }
+        printf("pulsing until Ctrl-C (host keep-alive %d ms)\n", host_timeout_ms);
+        fflush(stdout);
+        return keep_alive_loop(t, -1);
     }
     tapster_event_t ev;
     uint32_t first = 0;
@@ -305,7 +413,8 @@ int main(int argc, char **argv)
         {"evdev", required_argument, 0, 'E'}, {"gap-ms", required_argument, 0, 'G'},
         {"jitter-ms", required_argument, 0, 'J'}, {"csv", required_argument, 0, 'C'},
         {"verbose", no_argument, 0, 'v'}, {"driver-trace", required_argument, 0, 'R'},
-        {"samples", required_argument, 0, 'S'}, {"drift-s", required_argument, 0, 'D'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
+        {"samples", required_argument, 0, 'S'}, {"drift-s", required_argument, 0, 'D'},
+        {"host-timeout", required_argument, 0, 'K'}, {"help", no_argument, 0, 'h'}, {0, 0, 0, 0}};
     int c;
     while ((c = getopt_long(argc, argv, "d:t:w:p:n:qhHv", opts, NULL)) != -1) {
         switch (c) {
@@ -330,6 +439,7 @@ int main(int argc, char **argv)
         case 'v': lat.verbose = 1; break;
         case 'S': sync_samples = atoi(optarg); break;
         case 'D': drift_s = atof(optarg); break;
+        case 'K': host_timeout_ms = atoi(optarg); break;
         default: usage(); return c == 'h' ? 0 : 1;
         }
     }
@@ -366,8 +476,25 @@ int main(int argc, char **argv)
             usage();
             rc = 1;
         } else {
-            e = tapster_set_level(t, tips, (uint8_t)sig, (uint8_t)atoi(argv[optind + 2]));
-            rc = e ? fail("level", e) : 0;
+            int level = atoi(argv[optind + 2]);
+            int ka = level ? keep_alive_start(t) : 0;
+            if (ka < 0) {
+                rc = 1;
+            } else {
+                e = tapster_set_level(t, tips, (uint8_t)sig, (uint8_t)level);
+                if (e) {
+                    if (ka)
+                        tapster_set_host_timeout(t, 0, NULL);
+                    rc = fail("level", e);
+                } else if (ka) {
+                    printf("%s held until Ctrl-C (host keep-alive %d ms, max press applies)\n", s,
+                           host_timeout_ms);
+                    fflush(stdout);
+                    rc = keep_alive_loop(t, sig);
+                } else {
+                    rc = 0;
+                }
+            }
         }
     } else if (!strcmp(cmd, "probe") && optind + 1 < argc) {
         const char *m = argv[optind + 1];

@@ -462,6 +462,16 @@ int tapster_set_limits(tapster_t *t, uint16_t max_press_ms)
     return transact(t, TP_CMD_SET_LIMITS, a, 2, NULL, NULL, NULL);
 }
 
+int tapster_set_host_timeout(tapster_t *t, uint16_t timeout_ms, uint16_t *in_force)
+{
+    uint8_t a[2], r[TP_MSG_SIZE];
+    tp_put_u16(a, timeout_ms);
+    int e = transact(t, TP_CMD_SET_HOST_TIMEOUT, a, 2, r, NULL, NULL);
+    if (in_force && (e == TAPSTER_OK || e == TAPSTER_E_ARG))
+        *in_force = tp_get_u16(&r[3]);
+    return e;
+}
+
 int tapster_set_events(tapster_t *t, uint16_t mask)
 {
     uint8_t a[2];

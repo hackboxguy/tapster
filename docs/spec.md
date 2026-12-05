@@ -302,6 +302,7 @@ byte  0     1     2 … 7
 | `0x03` | `TIME` | — | device time u40 (µs) |
 | `0x04` | `SET_EVENTS` | event_mask u16 | — |
 | `0x05` | `SET_LIMITS` | max_press_ms u16 | — |
+| `0x06` | `SET_HOST_TIMEOUT` | timeout_ms u16 (0 = off, 200–60000; else `BAD_ARG`, unchanged) | timeout in force u16 (protocol 0.2, feature `HOST_TIMEOUT`) |
 | `0x10` | `TIP_TIMING` | tip_mask u8, press_ms u16, settle_ms u16 | — |
 | `0x11` | `TIP_INIT` | tip_mask u8 | — (then event `INIT_DONE`; see below) |
 | `0x12` | `TIP_POWER` | tip_mask u8, on u8 | — (only with 5 V switch) |
@@ -341,7 +342,7 @@ duration is quantised. `count` = number of pulses (1–255); `0` = repeat until
 | `0xC1` | `CAPTURE` | input u8, level u8, device time u32 — INT / MCU_PULSE edge |
 | `0xC2` | `INIT_DONE` | tip_mask u8, ok_mask u8, verified_mask u8 (armed state confirmed via MCU_PULSE) |
 | `0xC3` | `PULSE_DONE` | tip_mask u8, pulses u16 |
-| `0xC4` | `SAFETY` | tip_mask u8, reason u8 (max press, USB suspend/reset, watchdog) |
+| `0xC4` | `SAFETY` | tip_mask u8, reason u8 (1 max press, 2 USB suspend/reset, 3 watchdog, 4 host timeout) |
 | `0xC5` | `OVERFLOW` | lost u16 — event queue overflowed |
 | `0xC6` | `TIME_TX` | seq = the `TIME` command's seq; device time u32 at [4..7] when the report carrying the `TIME` reply completed its USB IN transfer (feature bit 11 `TIME_TX`; not maskable) |
 
@@ -360,7 +361,8 @@ enabled per type with `SET_EVENTS` (default: all on).
 
 **Feature flags:** `EDGE_TIMESTAMPS`, `TIME_SYNC`, `MULTI_TIP`, `SEQUENCE`,
 `PROBE_OUT`, `CAPTURE_INT`, `CAPTURE_MCU_PULSE`, `TIP_POWER`, `PHOTODIODE`,
-`BOOTLOADER_CMD`.
+`BOOTLOADER_CMD`, `TIP_READBACK` (bit 10), `TIME_TX` (bit 11), `HOST_TIMEOUT`
+(bit 12, protocol 0.2).
 
 Variant ids: `1` rp2040-zero, `2` digispark-attiny85.
 
@@ -371,14 +373,27 @@ Variant ids: `1` rp2040-zero, `2` digispark-attiny85.
 1. **Boot:** PULSE low, ON/PLAY released, set in the first instructions after
    reset (RP2040: before clocks/USB init; ATtiny: `.init3`). Hardware
    pull-down on PULSE covers the time before that.
-2. **Max press:** PULSE high longer than `max_press_ms` (default 10 s) →
-   released, `SAFETY` event.
+2. **Max press:** PULSE high, or ON/PLAY held by `SET_LEVEL`, longer than
+   `max_press_ms` (default 10 s) → released, `SAFETY` event (reason 1).
 3. **USB loss:** bus reset or disconnect → all tips released, all activity
    aborted. **Suspend** (e.g. Linux suspending an idle HID device after the
    host program exits) → only open-ended activity stops (endless trains,
    manually held PULSE); bounded trains and `TIP_INIT` complete.
 4. **Watchdog** on every variant; on reset the boot state applies.
 5. ON/PLAY are never driven high.
+6. **Host keep-alive** (opt-in, `SET_HOST_TIMEOUT`): while the timeout is
+   non-zero, open-ended activity — endless trains (count 0) and any line held
+   by `SET_LEVEL` (PULSE, ON, PLAY) — is released when no OUT report of any
+   kind arrives for `timeout_ms`, then `SAFETY` (reason 4). Any OUT report
+   restarts the timer (`GET_STATUS` is the intended keep-alive; a second
+   tool polling the device also keeps it alive). Bounded trains and
+   `TIP_INIT` are not affected. The timeout stays set after expiry and is
+   off after power-on, USB reset and unmount. `tapsterctl` enables it
+   (default 2000 ms, `--host-timeout`) for `tap -n 0` and `level … 1`, stays
+   in the foreground sending `GET_STATUS` every ≤ 500 ms, and on Ctrl-C /
+   SIGTERM stops the activity and switches the timeout off. Firmware without
+   the feature answers `UNSUPPORTED`; tapsterctl then prints a notice and
+   behaves as before (activity runs until `abort`).
 
 ---
 
