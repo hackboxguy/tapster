@@ -240,8 +240,14 @@ static void on_signal(int s)
 // error (already reported).
 static int keep_alive_start(tapster_t *t)
 {
-    if (host_timeout_ms == 0)
+    if (host_timeout_ms == 0) {
+        // A killed tapsterctl leaves its timeout set on the device: switch it
+        // off explicitly, or this run-until-abort activity would be released.
+        int e = tapster_set_host_timeout(t, 0, NULL);
+        if (e && e != TAPSTER_E_UNSUPPORTED)
+            return fail("host-timeout", e), -1;
         return 0;
+    }
     tapster_caps_t c;
     int e = tapster_info(t, &c);
     if (e)
