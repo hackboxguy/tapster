@@ -588,6 +588,16 @@ sudo tools/install-udev.sh                                  # once per host
 sudo tools/flash-rp2040.sh                                  # board in BOOTSEL / after `tapsterctl bootloader`
 ```
 
+Without cmake (e.g. on a Raspberry Pi), build tapsterctl directly:
+
+```sh
+gcc -O2 -Wall -Wextra -std=gnu11 -I. -I/usr/include/hidapi -Ihost/libtapster -Ifirmware/common \
+    host/libtapster/tapster.c host/tapsterctl/tapsterctl.c host/tapsterctl/latency.c \
+    -o tapsterctl -lhidapi-hidraw -lm -lpthread
+```
+
+`hidapi.h` is in `/usr/include/hidapi` on Arch and Debian (`libhidapi-dev`).
+
 Entering the bootloader: `tapsterctl bootloader` (switches armed tips off
 first), or press RESET twice within 200 ms (`pico_bootsel_via_double_reset`),
 or hold BOOT while plugging in.

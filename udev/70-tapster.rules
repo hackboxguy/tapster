@@ -5,3 +5,5 @@
 #   - uaccess: additionally the user at the local seat (desktop)
 # Install: sudo tools/install-udev.sh
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1209", ATTRS{idProduct}=="0001", ATTRS{product}=="tapster*", MODE="0660", GROUP="users", TAG+="uaccess"
+# usbnic "tapster" app: composite CDC-NCM + tapster HID (test ID until pid.codes)
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="cafe", ATTRS{idProduct}=="4002", ATTRS{product}=="usbnic tapster*", MODE="0660", GROUP="users", TAG+="uaccess"
