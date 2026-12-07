@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How late is your touchscreen? Measuring touch latency with a hacked screen clicker</title>
+<meta name="description" content="A cheap auto-clicker, one removed resistor and an RP2040 measure end-to-end touch latency to the microsecond: 34 ms on a TDDI panel, 31 ms on an HDMI monitor, plus the lessons learned on the way.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="How late is your touchscreen? Measuring touch latency with a hacked screen clicker">
+<meta property="og:description" content="A cheap auto-clicker, one removed resistor and an RP2040 measure end-to-end touch latency to the microsecond.">
+<style>
+{{CSS}}
+/* ---- blog layout ---- */
+main.blog { max-width: 920px; margin: 0 auto; padding: 0 24px 80px; }
+main.blog > section > p, main.blog > section > ul, main.blog > section > ol { max-width: 780px; }
+main.blog p { margin: 0 0 14px; }
+main.blog h1 { font-size: 38px; line-height: 1.15; margin: 8px 0 10px; }
+main.blog h2 { margin-top: 10px; }
+.byline { color: var(--ink-2); font-size: 14px; margin-bottom: 18px; }
+.tldr { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 20px; margin: 18px 0; }
+.tldr ul { margin: 6px 0 0; padding-left: 20px; }
+.lesson { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--accent-2); border-radius: 0 var(--radius) var(--radius) 0; padding: 12px 18px; margin: 14px 0; }
+.lesson h3 { margin: 0 0 6px; font-size: 17px; }
+.lesson p:last-child { margin-bottom: 0; }
+.lesson .takeaway { color: var(--ink-2); font-size: 14.5px; }
+.lesson .takeaway b { color: var(--ink); }
+.status { display: inline-block; font-size: 11.5px; font-weight: 700; padding: 1px 8px; border-radius: 10px; margin-left: 6px; vertical-align: 2px; }
+.status.open { background: #fdeee6; color: #b4501b; }
+.status.fixed { background: #e3f6f1; color: #007a62; }
+.status.workaround { background: #fff6e5; color: #8a6100; }
+.hero-photo { margin: 6px 0 10px; }
+main.blog .stock-photos { max-width: 540px; margin: 0 auto; }
+main.blog .scen-fig { max-width: 640px; margin: 16px auto; }
+.cta { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin: 16px 0; }
+.cta a { display: block; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 16px; text-decoration: none; color: var(--ink); }
+.cta a b { color: var(--accent); display: block; }
+.cta a span { font-size: 14px; color: var(--ink-2); }
+@media (max-width: 800px) { .cta { grid-template-columns: 1fr; } main.blog h1 { font-size: 30px; } }
+</style>
+</head>
+<body>
+<main class="blog">
+
+<section id="top">
+  <div class="kicker">tapster · touch latency</div>
+  <h1>How late is your touchscreen? Measuring touch latency with a hacked screen clicker</h1>
+  <div class="byline">tapster project · 7 December 2026 · about 10 minutes to read</div>
+  <figure class="hero-photo">{{SNIP:setup}}
+    <figcaption>The test bench: a modified screen clicker on the display, a level converter and an RP2040-Zero dongle on a USB port of the Raspberry Pi that also drives the display.</figcaption>
+  </figure>
+  <div class="tldr"><b>In short</b>
+    <ul>
+      <li>A cheap "automatic screen clicker" from an online shop, with one resistor removed and a few wires added, becomes a software-controlled finger.</li>
+      <li>An RP2040-Zero switches the tap and stamps it with a microsecond timer. The same computer reads the touch event, so the latency comes out of one clock: no camera, no robot arm.</li>
+      <li>Result: a tap shows up in Linux <b>34 ms</b> later on an embedded TDDI panel and <b>31 ms</b> later on a cheap HDMI monitor with USB touch. 99 % of that is spent before the kernel sees anything.</li>
+      <li>Most of the time went into the problems on the way. They are in <a href="#lessons">Lessons learned</a>.</li>
+    </ul>
+  </div>
+</section>
+
+<section id="why">
+  <h2>Why measure touch latency at all?</h2>
+  <p>Everybody who builds a product with a touchscreen eventually gets the comment "it feels laggy". Then the questions start. Is it the panel, the touch controller, the driver, the compositor or the application? Did the last firmware update make it worse? Is supplier A's display faster than supplier B's?</p>
+  <p>To answer them you need a number: the time from a finger touching the glass to the touch event arriving in software. A camera is the usual tool, but a normal camera takes a frame every 33 ms. That is as long as the latency itself, so it can only tell you "somewhere in this frame". Robot arms with force sensors work, but they are expensive and large.</p>
+  <p>I wanted something that costs almost nothing, fits in a drawer and gives microsecond timestamps.</p>
+</section>
+
+<section id="clicker">
+  <h2>The idea: a clicker that already makes real touches</h2>
+  <p>Online shops sell small "automatic screen clickers" for phones and tablets at a very low price. They clip onto the edge of the screen, swing a capacitive tip onto the glass and tap at a rate you set with two buttons. The tip makes a real capacitive touch, exactly like a finger. What the clicker can't do is take commands from a computer or tell you <i>when</i> it tapped.</p>
+  {{SNIP:stock}}
+  <p style="font-size:13px;color:var(--ink-2);margin-top:6px">A standard screen clicker as sold online, before the modification.</p>
+  <p>Inside, a small MCU drives a transistor (Q1) through a 1 kΩ resistor (R4), and Q1 switches the tip. Remove R4, and the transistor is free for an external signal. That is the whole trick.</p>
+</section>
+
+<section id="hack">
+  <h2>The hack: one resistor and six wires</h2>
+  <p>The modification needs a fine soldering tip and some patience:</p>
+  <ul>
+    <li><b>PULSE</b> goes to the Q1 side of the removed R4. High means "tip touches".</li>
+    <li><b>ON</b> and <b>PLAY</b> go to the two push-buttons, so the dongle can switch the clicker on and start it, exactly like a finger on the buttons.</li>
+    <li><b>MCU_PULSE</b> comes from the MCU side of R4. While the clicker is running, its own MCU still toggles this pin at about 2.75 Hz. The dongle reads it back to check that the clicker is really "armed".</li>
+    <li><b>5 V</b> and <b>GND</b> power the clicker from the dongle's USB port.</li>
+  </ul>
+  <p>The clicker uses 5 V logic and the RP2040 does not tolerate 5 V, so all signals go through a 4-channel BSS138 level converter. ON and PLAY are only ever pulled low or released, never driven high, because the original buttons are still on the board.</p>
+  {{SNIP:wiring}}
+  {{SNIP:photos}}
+</section>
+
+<section id="loop">
+  <h2>Closing the loop: two clocks, one time base</h2>
+  <p>The important design choice: <b>the dongle owns the timing, not the host</b>. The host sends "tap now" over USB HID, and that takes 1–3 ms with some jitter. That doesn't matter, because the RP2040 switches PULSE itself and records the exact edge time with its 1 µs hardware timer. It sends the timestamp back as an event.</p>
+  <p>On the other side, the Linux kernel stamps every touch event with <code>CLOCK_MONOTONIC</code>. The tool only has to map dongle time to host time. It does that like a tiny NTP: 200 request/reply round trips, and the fastest one wins. The dongle also reports when its reply actually left over USB, which brings the error down to <b>10–30 µs</b>.</p>
+  <p>One detail cost me a while: the Pi's clock is slewed by the NTP daemon, and the RP2040 crystal is off by about +27 ppm. Without correction, a sync drifts by 1.6 ms per minute. The latency tool now re-syncs every 10 s and interpolates.</p>
+  {{SNIP:closedloop}}
+  <p>Because the display host and the test host are the same Raspberry Pi, both timestamps come from one clock. Click through the path of one touch:</p>
+  {{SNIP:arch}}
+</section>
+
+<section id="results">
+  <h2>34 ms, and where they go</h2>
+  <p>The first test subject was an embedded 12.3" TDDI display (touch and display driver in one chip). It sits behind an FPDLink serial link and has an I²C touch controller, driven by a Raspberry Pi 4. The test: 500 taps of 40 ms each, with a random pause of 250–300 ms between taps.</p>
+  <div class="grid3">
+    <div class="stat"><div class="v">30.0<small> ms</small></div><div class="l">fastest tap</div></div>
+    <div class="stat"><div class="v">34.1<small> ms</small></div><div class="l">median</div></div>
+    <div class="stat"><div class="v">38.9<small> ms</small></div><div class="l">slowest tap</div></div>
+  </div>
+  {{SNIP:hist}}
+  <p>The distribution is the first surprise: it isn't a bell curve but a flat band, 8.4 ms wide. That is the fingerprint of a scanning touch controller. The controller measures the sensor grid once per scan period. A touch can land anywhere in that cycle, and the controller only notices it at the next scan (and confirms it on the one after). So every latency is "fixed processing time + a random part of one scan period". Move the tap around the scan cycle:</p>
+  {{SNIP:scan}}
+  <p>With an instrumented touch driver, the 34 ms split into stages:</p>
+  {{SNIP:stack}}
+  <p>Nearly 27 ms happen inside the touch controller before it raises its interrupt line. Then reading one touch report over I²C, through the FPDLink, takes another 7.1 ms. That is a lot for a few dozen bytes, and the easiest place to win back up to 6 ms. The kernel and the application together need 0.16 ms. I also ran the reader as nice −20 and as real-time <code>SCHED_FIFO</code>: no difference in the latency. The delay happens before Linux is involved at all.</p>
+  <p>Here is the step-by-step sequence with median times from 150 traced taps:</p>
+  {{SNIP:seq}}
+  <p>And every tap of the 500-tap run, to show that the clock sync holds for the whole run (164 s, 17 sync points):</p>
+  {{SNIP:run}}
+</section>
+
+<section id="hdmi">
+  <h2>Second display: a cheap HDMI monitor with USB touch</h2>
+  <p>The real value of a tool like this is comparison. I clipped the same clicker on a low-cost HDMI monitor with a USB touch controller, using the same Pi, the same dongle and the same command. Only the touch path is different: USB HID polled every 1 ms instead of I²C over FPDLink.</p>
+  {{SNIP:cmp}}
+  <ul>
+    <li><b>Faster to report:</b> median 30.9 ms instead of 34.1 ms, with the same flat shape. The scan period is slightly longer (≈ 10 ms), and the values sit on a 1 ms grid from USB polling.</li>
+    <li><b>Much slower to release:</b> the lift-off arrives 47.9 ms after the tip goes up (TDDI: 17.5 ms). A 40 ms tap becomes a 58 ms touch in the application. Fast double taps on this monitor need a pause of at least 100 ms.</li>
+    <li><b>More sensitive:</b> it detects every tap from 20 ms; the TDDI panel needs 26 ms.</li>
+  </ul>
+</section>
+
+<section id="width">
+  <h2>How short can a tap be?</h2>
+  <p>A capacitive controller filters out very short contacts. Sweeping the pulse width shows exactly where the TDDI panel starts to trust a touch:</p>
+  {{SNIP:width}}
+  <p>The detection rate climbs from 0 % to 100 % between 18 and 26 ms, which is again one scan period: the controller wants to see the touch in about two consecutive scans. A trap: short pulses also look <i>faster</i> (median 30.7 ms at 18 ms width). Only the taps that happened to start just before a scan get detected at all. For all measurements I use 40 ms, which gave 500 of 500.</p>
+</section>
+
+<section id="lessons">
+  <h2>Lessons learned</h2>
+  <p>The measurement above took an afternoon. Getting there took much longer. These are the things that cost the most time, roughly in the order they happened.</p>
+
+  <div class="lesson">
+    <h3>1. A PC's USB controller hung on the very first tap<span class="status open">cause unknown</span></h3>
+    <p>The first time the dongle armed the clicker (simulated presses on its ON and PLAY buttons), the USB controller of my desktop PC stopped responding, and every device behind it went down with it. I never confirmed the root cause; my guess is a power transient when the clicker switched on. Since then, all hardware tests run on Raspberry Pis, which never had this problem.</p>
+    <p class="takeaway"><b>Takeaway:</b> when your gadget powers something with a motor, a display or an inrush current from USB, test it on a host you can afford to crash, or use a powered hub.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>2. A Stream Deck killed the USB replies, even when it was switched off<span class="status workaround">workaround</span></h3>
+    <p>For days, many of the clock syncs failed, in bad phases most of them: the dongle executed every command, but its replies got lost. I suspected the firmware, then the OS image, then the HDMI monitor's touch hub. The culprit was an Elgato Stream Deck on the same USB 2 hub of the Pi. With it plugged in, sync success dropped to <b>0 %</b>. That was true even with its service stopped and the device de-authorized in sysfs, so the cause is electrical (power or noise), not USB traffic. Unplugged, with short cables: 45 of 45 syncs.</p>
+    <p class="takeaway"><b>Takeaway:</b> when replies get lost but commands still arrive, unplug everything else from the USB tree first. Short cables and a powered hub are cheap to try.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>3. "Armed" doesn't mean "touching"<span class="status fixed">understood</span></h3>
+    <p>Reading MCU_PULSE back proves that the clicker's MCU is in its PLAYING state. It doesn't prove that the tip touches the glass. One day the test reported 0 of 100 touches with a perfectly armed clicker and perfect pulse widths. The dongle was fine. The panel's touch controller had crashed on its I²C bus ("I2C failed after 5 resets" in <code>dmesg</code>) and reported nothing at all. Reloading the touch driver fixed it.</p>
+    <p class="takeaway"><b>Takeaway:</b> before blaming your test tool, check the kernel log of the device under test. A latency run now checks <code>dmesg</code> for touch-driver errors first.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>4. The GPIO that reads 0 while it drives 1<span class="status open">to be confirmed</span></h3>
+    <p>The RP2040 reads its own PULSE pin as low while driving it high, even with the clicker powered. The most likely reason: through the BSS138's body diode, the line feeds Q1's base via 1 kΩ (about 2 mA), and that clamps the low-voltage side. Taps work, so it is how this interim wiring behaves, but a multimeter check is still on the list.</p>
+    <p class="takeaway"><b>Takeaway:</b> bidirectional MOSFET level shifters are not buffers. If the 5 V side has a load, measure the 3.3 V side before you trust a pin readback.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>5. A killed tool left the clicker tapping forever<span class="status fixed">fixed</span></h3>
+    <p>An endless tap train (<code>tapsterctl tap -n 0</code>) ran until an explicit <code>abort</code>. Kill the tool with <code>kill -9</code>, and the clicker kept tapping the screen with nobody left to stop it. The fix is a host keep-alive: the tool sends a short message at least every 0.5 s, and the dongle releases everything 2 s after the last one. Held button lines also get a 10 s maximum. Testing it found a second bug: a killed tool left its timeout set on the dongle, so the next run that had switched the keep-alive off stopped after 2 s anyway.</p>
+    <p class="takeaway"><b>Takeaway:</b> anything that physically acts on a device needs a dead-man switch in the device itself, not just in the host tool.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>6. A 37 ms pause from writing a log<span class="status fixed">fixed</span></h3>
+    <p>The dongle firmware now runs inside <a href="https://github.com/hackboxguy/usbnic">usbnic</a>, which adds a USB network interface with a web page (status, taps, firmware update over the network). It also keeps a small flight-recorder log in flash. On the RP2040, erasing one 4 KB flash sector takes about 37 ms with interrupts off, and nothing else runs during that time. The dongle's own counters caught one USB event that had waited 35 ms. Timestamps were never wrong, because edges are captured in hardware. Still, the log now waits until the tip has been idle for 2 s.</p>
+    <p class="takeaway"><b>Takeaway:</b> on a microcontroller, "write a log line" can be the slowest thing you do. Count your worst-case loop time; don't guess it.</p>
+  </div>
+
+  <div class="lesson">
+    <h3>7. A regular tap rhythm hides the truth<span class="status fixed">by design</span></h3>
+    <p>Tapping at a fixed period that happens to be a multiple of the panel's scan period locks every tap to the same point in the scan cycle. The flat 8.4 ms band then collapses to a suspiciously tight number. The latency tool uses a random pause of 250 ms + 0–50 ms between taps by default.</p>
+    <p class="takeaway"><b>Takeaway:</b> when you measure a sampled system, randomize the stimulus.</p>
+  </div>
+</section>
+
+<section id="build">
+  <h2>Build your own</h2>
+  <p>Parts: one automatic screen clicker, an RP2040-Zero, a 4-channel BSS138 level-converter board and some thin wire. On the host side you need Linux with access to <code>/dev/input</code>. A run looks like this:</p>
+<pre><code>tapsterctl init                                   <span class="c"># arm the clicker: "tip 0: armed (verified)"</span>
+tapsterctl latency --evdev=/dev/input/eventX -w 40 -n 500 --csv=result.csv
+<span class="c"># taps 500, touches matched 500, missed 0</span>
+<span class="c"># tip down -&gt; touch down   min 30.01  median 34.13  p95 38.07  max 38.87 ms</span></code></pre>
+  <div class="caution"><b>Caution:</b> you modify a 5 V consumer device and power it from a USB port. Never connect RP2040 pins to the clicker without the level converter, never drive the button lines high, and do your first tests on a host you can afford to lose.</div>
+  <p>What's next: a photodiode input to measure all the way to the pixels on screen (not only to the touch event), more than one tip, and a backend for an existing touch-test framework.</p>
+  <div class="cta">
+    <a href="https://github.com/hackboxguy/tapster"><b>Source code →</b><span>firmware, tapsterctl, libtapster, udev rule, specification (GPL-2.0-or-later)</span></a>
+    <a href="auto-clicker.html"><b>Reference manual →</b><span>pin table, procedure, CI usage, C API, all measurements</span></a>
+    <a href="https://github.com/hackboxguy/usbnic"><b>usbnic →</b><span>the RP2040 firmware with the USB network interface and web page</span></a>
+  </div>
+  <p class="foot">tapster is open hardware and open software. Measurements: 3–4 December 2026, checked again on 7 December 2026 with the current firmware (100 of 100 taps, median 34.4 ms). Product photos of the stock clicker are from online shop listings.</p>
+</section>
+
+</main>
+<script>
+{{SCRIPT}}
+</script>
+</body>
+</html>

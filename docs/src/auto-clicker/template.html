@@ -237,10 +237,10 @@ ol.mini li { margin: 2px 0; }
 <section id="origin">
   <h3>The starting point: a low-cost screen clicker</h3>
   <div class="origin-row">
-    <div class="stock-photos">
+    <!--snip:stock--><div class="stock-photos">
       <figure class="scen-fig" style="margin:0"><img src="{{IMG_STOCK1}}" alt="A standard automatic screen clicker clipped on a mobile phone" style="width:100%;display:block;border-radius:6px"></figure>
       <figure class="scen-fig" style="margin:0;background:#fff"><img src="{{IMG_STOCK2}}" alt="The standard automatic screen clicker: clip body with a small display, swivel arm and touch tip" style="width:100%;display:block;border-radius:6px"></figure>
-    </div>
+    </div><!--/snip:stock-->
     <div class="origin-text">
       <p><b>tapster turns this standard clicker into a software-controlled touch with a small modification:</b></p>
       <ol class="mini">
@@ -268,7 +268,7 @@ ol.mini li { margin: 2px 0; }
 <section id="setup">
   <h3>A real setup</h3>
   <figure style="margin:0">
-    <img class="photo" src="{{IMG_SETUP}}" alt="Closed-loop setup: a touch display with the modified auto-clicker clipped on the screen, the level converter and the RP2040 USB HID dongle, connected to a Raspberry Pi" style="max-width:860px;margin:0 auto">
+    <!--snip:setup--><img class="photo" src="{{IMG_SETUP}}" alt="Closed-loop setup: a touch display with the modified auto-clicker clipped on the screen, the level converter and the RP2040 USB HID dongle, connected to a Raspberry Pi" style="max-width:860px;margin:0 auto"><!--/snip:setup-->
     <figcaption style="max-width:860px;margin:8px auto 0">A closed-loop setup on the lab bench (scenario B, section 2.2). The modified auto-clicker is clipped on the screen. The harness goes to the level converter and the RP2040 dongle. The dongle connects to a USB port of a Raspberry Pi. The Pi sends the video to the display over HDMI and receives the touch events from the display over USB.</figcaption>
   </figure>
 </section>
@@ -369,7 +369,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
 
   <h3>2.2 Scenario B: end-to-end touch latency (closed loop)</h3>
   <div class="scen">
-    <figure class="scen-fig">
+    <!--snip:closedloop--><figure class="scen-fig">
     <svg class="diagram" viewBox="-26 0 506 362" role="img" aria-labelledby="heroT1">
       <title id="heroT1">Closed loop: the host sends a tap command to the dongle. The clicker touches the like button on the display of the same host. The display gets its video from the host over HDMI and sends the touch event back to the host over USB HID, and the program calculates the latency.</title>
       <defs>
@@ -441,7 +441,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
         <g transform="translate(240,250)"><g class="hero-float f3"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g>
       </g>
     </svg>
-    </figure>
+    </figure><!--/snip:closedloop-->
     <div>
       <p>The host drives the touch display: it sends the video over HDMI and receives the touch events over USB HID. (On an embedded display, the touch controller can also connect over I²C, as on the tested display.) The dongle is on a USB port of the same host.</p>
       <ol class="mini">
@@ -485,7 +485,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <div class="pm">The prototype has three parts: an RP2040-Zero board (the USB "dongle"), a small level-converter board, and a modified auto-clicker with a touch tip.</div>
 
   <h3>3.1 Connection diagram (tip 0)</h3>
-  <div class="card">
+  <!--snip:wiring--><div class="card">
   <svg class="diagram" viewBox="0 0 1060 478" role="img" aria-labelledby="wireT">
     <title id="wireT">Wiring: RP2040-Zero GP0, GP5, GP10, GP29 go through the BSS138 level converter to PULSE, ON, PLAY and MCU_PULSE of the clicker.</title>
     <!-- host -->
@@ -579,7 +579,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
       <g transform="translate(152,44)"><line x2="22" stroke="var(--w-3v3)" stroke-width="4"/><text x="28" y="4">3.3 V (LV reference)</text></g>
     </g>
   </svg>
-  </div>
+  </div><!--/snip:wiring-->
 
   <h3>3.2 Pin table</h3>
   <table>
@@ -598,7 +598,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <div class="warning"><b>Note:</b> Do not drive ON or PLAY high. The original push-buttons are still on the clicker board. If a person pushes a button while the line is driven high, a short circuit occurs. The firmware only pulls these lines low or releases them.</div>
 
   <h3>3.3 Photos</h3>
-  <div class="photoset">
+  <!--snip:photos--><div class="photoset">
     <figure class="ph"><img data-ph="full" src="{{IMG_FULL}}" alt="Complete tapster: RP2040-Zero, level converter, harness and clicker"><span class="badge-n">A</span></figure>
     <figure class="ph"><img src="{{IMG_CLOSE}}" alt="Close-up: RP2040-Zero and BSS138 level converter with wires"><span class="badge-n">B</span></figure>
     <div class="phcol">
@@ -621,7 +621,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
     <li><b>F</b> The PCB in the housing, display side: 2-digit display, USB-C connector and the two buttons.</li>
     <li><b>G</b> The PCB, MCU side. The thin wires at the top go to the swivel arm.</li>
     <li><b>H</b> The clicker closed again. The 6-wire harness comes out through an opening in the cover and goes to the level converter and the RP2040-Zero.</li>
-  </ol>
+  </ol><!--/snip:photos-->
 
   <h3>3.4 Clicker states</h3>
   <p>The clicker has a small state machine. An external PULSE makes a touch <b>only in the PLAYING state</b>. The command <code>tapsterctl init</code> moves the clicker to PLAYING and verifies the result with MCU_PULSE.</p>
@@ -649,7 +649,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <div class="kicker">Section 4</div>
   <h2>System architecture</h2>
   <div class="pm">The test loop is closed. The software asks for a tap. The tap goes through the dongle and the clicker to the screen. The screen's touch controller reports the touch back to the same computer. The software compares the two times.</div>
-  <div class="controls"><button class="ctl primary" id="archPlay">▶ Show the path of one touch</button><span class="eventlog" id="archLog">Select the button to start the animation.</span></div>
+  <!--snip:arch--><div class="controls"><button class="ctl primary" id="archPlay">▶ Show the path of one touch</button><span class="eventlog" id="archLog">Select the button to start the animation.</span></div>
   <div class="card">
   <svg class="diagram" id="arch" viewBox="0 0 1060 520" role="img" aria-labelledby="archT">
     <title id="archT">Architecture: host software, USB HID, dongle, clicker, panel, touch controller, I2C and INT, touch driver, input core, /dev/input/eventX, application.</title>
@@ -703,7 +703,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
       <text x="14" y="102" fill="#555b66">    error ≈ 10–30 µs). Latency = event time − edge time.</text>
     </g>
   </svg>
-  </div>
+  </div><!--/snip:arch-->
   <div class="eng">The dongle owns the timing. The host does not toggle a GPIO itself, so host scheduling has no effect on the edge time. The <code>TIME_TX</code> event gives the moment when the USB reply left the dongle. The host takes the minimum of (read time − send time) over 200 samples. This gives the clock offset with an error of about 10–30 µs. The NTP daemon changes the host clock rate, so <code>tapsterctl latency</code> re-synchronizes every 10 s and interpolates.</div>
 </section>
 
@@ -712,7 +712,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <div class="kicker">Section 5</div>
   <h2>Timing sequence: from the touch to the first touch event</h2>
   <div class="pm">Most of the time is spent in the touch controller of the display (about 27 ms). The next large part is the data transfer from the controller to the computer over I²C (about 7 ms). The Linux kernel and the application use less than 0.2 ms.</div>
-  <div class="controls">
+  <!--snip:seq--><div class="controls">
     <button class="ctl primary" id="sqPlay">▶ Play the sequence</button>
     <button class="ctl" id="sqStep">Next step</button>
     <button class="ctl" id="sqAll">Show all</button>
@@ -724,7 +724,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <table>
     <thead><tr><th>#</th><th>Step</th><th>Where</th><th class="num">t (median)</th><th>How it is measured</th></tr></thead>
     <tbody id="sqTable"></tbody>
-  </table>
+  </table><!--/snip:seq-->
   <details>
     <summary>Signal view of the same sequence, to scale (waveforms)</summary>
   <div class="controls">
@@ -753,15 +753,15 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <p style="color:var(--ink-2);font-size:14px">These measurements used the first tapster firmware (0.2.0). On 2026-12-07 a check with the usbnic firmware gave the same result: 100 of 100 taps detected (50 ms pulse), median 34.4 ms, p95 37.5 ms, maximum 38.6 ms.</p>
 
   <h3>6.1 Distribution of the touch latency (tip down → touch event)</h3>
-  <div class="card chart" id="histWrap"><svg id="hist" viewBox="0 0 1000 380" role="img" aria-label="Histogram of 500 latency values"></svg><div class="tip" id="histTip"></div></div>
+  <!--snip:hist--><div class="card chart" id="histWrap"><svg id="hist" viewBox="0 0 1000 380" role="img" aria-label="Histogram of 500 latency values"></svg><div class="tip" id="histTip"></div></div><!--/snip:hist-->
   <div class="eng"><b class="tag">How to read this</b>The values are spread almost evenly between 30 and 38.8 ms. This flat shape is typical for a scanning touch controller. A touch can start at any time in the scan cycle. The controller sees it only at the next scan. The width of the band (≈ 8.4 ms) is one scan period. The fixed part (30 ms) is the processing time.</div>
 
   <h3>6.2 Why the spread is 8.4 ms: the scan cycle</h3>
-  <div class="controls"><button class="ctl" id="scanBtn">Move the tap</button><span class="eventlog" id="scanLog"></span></div>
-  <div class="card"><svg class="diagram" id="scan" viewBox="0 0 1000 170" role="img" aria-label="Scan cycle illustration"></svg></div>
+  <!--snip:scan--><div class="controls"><button class="ctl" id="scanBtn">Move the tap</button><span class="eventlog" id="scanLog"></span></div>
+  <div class="card"><svg class="diagram" id="scan" viewBox="0 0 1000 170" role="img" aria-label="Scan cycle illustration"></svg></div><!--/snip:scan-->
 
   <h3>6.3 Where the time goes</h3>
-  <div class="card chart" id="stackWrap"><svg id="stack" viewBox="0 0 1000 180" role="img" aria-label="Stacked bar of latency stages"></svg><div class="tip" id="stackTip"></div></div>
+  <!--snip:stack--><div class="card chart" id="stackWrap"><svg id="stack" viewBox="0 0 1000 180" role="img" aria-label="Stacked bar of latency stages"></svg><div class="tip" id="stackTip"></div></div>
   <table>
     <thead><tr><th>Stage</th><th class="num">median</th><th class="num">range</th><th class="num">share</th></tr></thead>
     <tbody>
@@ -769,7 +769,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
       <tr><td><span class="swatch" style="background:var(--accent-2)"></span>I²C read of the touch report</td><td class="num">7.13 ms</td><td class="num">7.12 – 7.22 ms</td><td class="num">20.9 %</td></tr>
       <tr><td><span class="swatch" style="background:var(--accent-3)"></span>Kernel + application (IRQ wake-up, report, evdev, read())</td><td class="num">0.16 ms</td><td class="num">0.08 – 0.3 ms</td><td class="num">0.5 %</td></tr>
     </tbody>
-  </table>
+  </table><!--/snip:stack-->
   <div class="pm"><b class="tag">Improvement potential</b>The I²C read takes 7.1 ms for each touch report. This is long for a small data block. A faster I²C clock over the FPDLink, or fewer I²C transactions in the driver, can decrease the touch latency by up to about 6 ms (≈ 18 %).</div>
 
   <h3>6.4 Process priority has no effect</h3>
@@ -784,7 +784,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <p>The latency occurs before the kernel input layer. A higher process priority only removes rare short delays in the application.</p>
 
   <h3>6.5 Stability over the test run</h3>
-  <div class="card chart" id="runWrap"><svg id="run" viewBox="0 0 1000 300" role="img" aria-label="Latency of each tap over the run"></svg><div class="tip" id="runTip"></div></div>
+  <!--snip:run--><div class="card chart" id="runWrap"><svg id="run" viewBox="0 0 1000 300" role="img" aria-label="Latency of each tap over the run"></svg><div class="tip" id="runTip"></div></div><!--/snip:run-->
   <p style="font-size:13.5px;color:var(--ink-2)">Each dot is one tap. The band stays between 30 and 38.9 ms from the first to the last tap. This shows that the clock synchronization is correct for the full run (164 s, 17 sync points).</p>
 
   <h3>6.6 What the camera sees</h3>
@@ -815,7 +815,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   </table>
   <p style="font-size:13px;color:var(--ink-2)"><sup>1</sup> Without the first tap of the run (42.8 ms, a touch report without coordinates). <sup>2</sup> 26 and 28 ms: 40 of 40 taps; 30 ms: 238 of 240 taps.</p>
 
-  <div class="card chart" id="cmpWrap"><svg id="cmp" viewBox="0 0 1000 420" role="img" aria-label="Histograms of the touch latency: TDDI panel and HDMI monitor, 500 taps each"></svg><div class="tip" id="cmpTip"></div></div>
+  <!--snip:cmp--><div class="card chart" id="cmpWrap"><svg id="cmp" viewBox="0 0 1000 420" role="img" aria-label="Histograms of the touch latency: TDDI panel and HDMI monitor, 500 taps each"></svg><div class="tip" id="cmpTip"></div></div><!--/snip:cmp-->
 
   <table>
     <thead><tr><th>Pulse width</th><th class="num">10 ms</th><th class="num">15 ms</th><th class="num">20 ms</th><th class="num">25 ms</th><th class="num">30 ms</th><th class="num">40 ms</th><th class="num">50 ms</th></tr></thead>
@@ -836,7 +836,7 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   <h2>Minimum pulse width</h2>
   <div class="pm">A very short tap is not detected. The tested panel detects almost all taps from 26 ms. At 30 ms, 2 of 200 taps were missed. We use <b>40 ms</b> (500 of 500 taps detected).</div>
   <p style="font-size:13.5px;color:var(--ink-2)">40 taps for each width from 15 to 28 ms. 30 ms: 238 taps (40 + 200). 40 ms: 500 taps.</p>
-  <div class="card chart" id="widthWrap"><svg id="widthChart" viewBox="0 0 1000 360" role="img" aria-label="Detection rate versus pulse width"></svg><div class="tip" id="widthTip"></div></div>
+  <!--snip:width--><div class="card chart" id="widthWrap"><svg id="widthChart" viewBox="0 0 1000 360" role="img" aria-label="Detection rate versus pulse width"></svg><div class="tip" id="widthTip"></div></div><!--/snip:width-->
   <div class="eng">The rate increases from 0 % to almost 100 % over about 8 ms (18 → 26 ms). This is one scan period. The controller must see the touch in about two scans. A short pulse is detected only when it starts just before a scan. For this reason, short pulses also give a too-low latency (median 30.7 ms at 18 ms width). The pulse width does not change the latency measurement, because the measurement starts at the leading edge. The value includes the reaction time of the clicker (PULSE edge → tip change).</div>
 </section>
 
@@ -1001,6 +1001,7 @@ document.querySelectorAll('main section[id]').forEach(s => obs.observe(s));
 /* ---------- Architecture animation ---------- */
 (function () {
   const svg = document.getElementById('arch'), token = document.getElementById('token'), log = document.getElementById('archLog');
+  if (!svg) return;
   const steps = [
     ['p1', 'app', 'tapsterctl sends a PULSE command.'],
     ['p2', 'hid', 'The USB HID report goes to the dongle (≈ 1–3 ms).'],
@@ -1029,11 +1030,12 @@ document.querySelectorAll('main section[id]').forEach(s => obs.observe(s));
 })();
 
 /* ---------- hero photo (re-use photo A, embedded once) ---------- */
-document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=full]').src;
+if (document.getElementById('heroPhoto')) document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=full]').src;
 
 /* ---------- UML sequence diagram ---------- */
 (function () {
   const svg = document.getElementById('seq');
+  if (!svg) return;
   svg.innerHTML = '<defs><marker id="sqA" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10 z" fill="context-stroke"/></marker>' +
     '<marker id="sqO" markerUnits="userSpaceOnUse" markerWidth="11" markerHeight="11" refX="10" refY="5.5" orient="auto" viewBox="0 0 10 10"><path d="M0 0 L10 5 L0 10" fill="none" stroke="context-stroke" stroke-width="1.5"/></marker></defs>';
   const cols = [
@@ -1141,6 +1143,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Timing sequence diagram ---------- */
 (function () {
   const svg = document.getElementById('ts');
+  if (!svg) return;
   const X0 = 210, X1 = 1080, T0 = -3, T1 = 40;
   const x = t => X0 + (t - T0) / (T1 - T0) * (X1 - X0);
   const lanes = [
@@ -1249,6 +1252,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Histogram ---------- */
 (function () {
   const svg = document.getElementById('hist'), tip = document.getElementById('histTip');
+  if (!svg) return;
   const v = DATA.down, W = 1000, H = 380, L = 60, R = 20, T = 30, B = 50;
   const lo = 29.5, hi = 40, bw = 0.5, n = Math.round((hi - lo) / bw);
   const bins = new Array(n).fill(0); v.forEach(d => { const k = Math.floor((d - lo) / bw); if (k >= 0 && k < n) bins[k]++; });
@@ -1280,6 +1284,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- TDDI vs HDMI comparison histogram ---------- */
 (function () {
   const svg = document.getElementById('cmp'), tip = document.getElementById('cmpTip');
+  if (!svg) return;
   const series = [['TDDI panel (I²C)', DATA.down, '#257de0'], ['HDMI monitor (USB)', DATA.hdmi.down, '#f47230']];
   const W = 1000, L = 60, R = 20, lo = 24, hi = 44, bw = 1, n = (hi - lo) / bw, rowH = 150, top = 46, gap = 34;
   const xs = d => L + (d - lo) / (hi - lo) * (W - L - R);
@@ -1311,6 +1316,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Scan cycle explainer ---------- */
 (function () {
   const svg = document.getElementById('scan'), log = document.getElementById('scanLog');
+  if (!svg) return;
   const X0 = 40, X1 = 960, T1 = 48, x = t => X0 + t / T1 * (X1 - X0), P = 8.4;
   for (let s = 2; s < T1; s += P) el('rect', { x: x(s), y: 40, width: x(s + 1.6) - x(s), height: 30, rx: 3, fill: '#c9c2ef' }, svg);
   el('text', { x: X0, y: 28, class: 'annot' }, svg, 'panel scans (one each ≈ 8.4 ms)');
@@ -1339,6 +1345,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Stacked bar ---------- */
 (function () {
   const svg = document.getElementById('stack'), tip = document.getElementById('stackTip');
+  if (!svg) return;
   const segs = [['Touch controller (tip → INT)', 26.84, '#257de0'], ['I²C read', 7.13, '#f47230'], ['Kernel + app', 0.16, '#00b894']];
   const L = 20, R = 20, W = 1000, total = segs.reduce((a, s) => a + s[1], 0), sx = v => v / 36 * (W - L - R);
   let x = L;
@@ -1359,6 +1366,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Run scatter ---------- */
 (function () {
   const svg = document.getElementById('run'), tip = document.getElementById('runTip');
+  if (!svg) return;
   const v = DATA.down, W = 1000, H = 300, L = 60, R = 20, T = 20, B = 44, lo = 28, hi = 41;
   const xs = i => L + i / (v.length - 1) * (W - L - R), ys = d => T + (hi - d) / (hi - lo) * (H - T - B);
   for (let d = 28; d <= 40; d += 2) { el('line', { x1: L, x2: W - R, y1: ys(d), y2: ys(d), class: 'gridline' }, svg); el('text', { x: L - 8, y: ys(d) + 4, 'text-anchor': 'end', class: 'annot' }, svg, d + ' ms'); }
@@ -1373,6 +1381,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Detection vs width ---------- */
 (function () {
   const svg = document.getElementById('widthChart'), tip = document.getElementById('widthTip');
+  if (!svg) return;
   const W = 1000, H = 360, L = 70, R = 30, T = 30, B = 50, lo = 14, hi = 42;
   const xs = w => L + (w - lo) / (hi - lo) * (W - L - R), ys = p => T + (100 - p) / 100 * (H - T - B);
   el('rect', { x: xs(lo), y: T, width: xs(25) - xs(lo), height: H - T - B, fill: '#fdeee6' }, svg);
@@ -1401,6 +1410,7 @@ document.getElementById('heroPhoto').src = document.querySelector('img[data-ph=f
 /* ---------- Camera frames ---------- */
 (function () {
   const figs = [...document.querySelectorAll('#camstrip figure')], log = document.getElementById('camLog');
+  if (!figs.length) return;
   let i = -1, timer = null;
   document.getElementById('camPlay').addEventListener('click', () => {
     clearInterval(timer); i = -1;
