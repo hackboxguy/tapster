@@ -159,7 +159,7 @@ details summary { cursor: pointer; color: var(--accent); font-size: 14px; }
 
 .photoset { display: grid; grid-template-columns: 0.868fr 0.312fr 0.676fr; gap: 10px; align-items: start; }
 .photoset .phcol { display: grid; gap: 10px; }
-.photoset.row2 { grid-template-columns: 0.53fr 1.636fr 1.01fr; margin-top: 10px; }
+.photoset.row2 { grid-template-columns: 0.53fr 0.612fr 1.01fr 0.902fr; margin-top: 10px; }
 .photoset figure.ph { margin: 0; position: relative; }
 .photoset img { width: 100%; display: block; border-radius: 8px; border: 1px solid var(--line); background: #fff; }
 .badge-n { position: absolute; left: 8px; top: 8px; background: rgba(25,25,25,.8); color: #fff; font-weight: 700; font-size: 13px; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
@@ -608,8 +608,9 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
   </div>
   <div class="photoset row2">
     <figure class="ph"><img src="{{IMG_OPEN_WHOLE}}" alt="Opened clicker: clip body, swivel arm with touch tip and the PCB taken out"><span class="badge-n">E</span></figure>
-    <figure class="ph"><img src="{{IMG_OPEN_DISP}}" alt="Clicker PCB in the housing, display side: 2-digit display, USB-C and two buttons (photo rotated)"><span class="badge-n">F</span></figure>
+    <figure class="ph"><img src="{{IMG_OPEN_DISP}}" alt="Clicker PCB in the housing, display side: 2-digit display, USB-C and two buttons"><span class="badge-n">F</span></figure>
     <figure class="ph"><img src="{{IMG_OPEN_MCU}}" alt="Clicker PCB, MCU side, with the wires to the swivel arm"><span class="badge-n">G</span></figure>
+    <figure class="ph"><img src="{{IMG_CLOSED_WIRES}}" alt="Closed clicker with the 6-wire harness coming out of an opening in the cover, to the level converter and the RP2040-Zero"><span class="badge-n">H</span></figure>
   </div>
   <ol class="phcap">
     <li><b>A</b> The complete prototype: RP2040-Zero dongle (bottom left), BSS138 level converter (left), 6-wire harness and the modified clicker with its touch tip.</li>
@@ -617,8 +618,9 @@ tapsterctl tap -w 40 -p 500 -n 100</code></pre>
     <li><b>C</b> Clicker PCB, front. Remove resistor R4 (1 kΩ). Solder the PULSE (yellow), 5 V, GND, ON (green) and PLAY (blue) wires.</li>
     <li><b>D</b> Clicker PCB, back. Alternative solder point for PULSE at Q1, if the front point is difficult to solder.</li>
     <li><b>E</b> The opened clicker. The PCB comes out of the clip body. Thin wires connect it to the swivel arm with the touch tip.</li>
-    <li><b>F</b> The PCB in the housing, display side: 2-digit display, USB-C connector and the two buttons (photo turned 90°).</li>
+    <li><b>F</b> The PCB in the housing, display side: 2-digit display, USB-C connector and the two buttons.</li>
     <li><b>G</b> The PCB, MCU side. The thin wires at the top go to the swivel arm.</li>
+    <li><b>H</b> The clicker closed again. The 6-wire harness comes out through an opening in the cover and goes to the level converter and the RP2040-Zero.</li>
   </ol>
 
   <h3>3.4 Clicker states</h3>
