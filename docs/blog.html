@@ -393,6 +393,76 @@ main.blog .scen-fig { max-width: 640px; margin: 16px auto; }
   </ol>
 </section>
 
+<section id="modes">
+  <h2>Two ways to use it</h2>
+  <p>The simplest use needs no feedback at all. The host sends "tap", the dongle pulses the tip, and the clicker taps whatever device it is clipped on: a phone, a tablet, a kiosk. That device needs no cable to the host and no special software. This <b>fire-and-forget</b> mode is enough for UI test scripts, demos and endurance runs with thousands of taps at exact intervals:</p>
+  <figure class="scen-fig">
+    <svg class="diagram narrow" viewBox="-26 0 506 362" role="img" aria-labelledby="heroT2">
+      <title id="heroT2">Fire-and-forget: the host sends a tap command to the dongle. The clicker touches the like button on a separate touch phone. Nothing comes back to the host.</title>
+      <defs>
+        <linearGradient id="scr2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#1b2a3d"/><stop offset="1" stop-color="#0f1722"/></linearGradient>
+        <linearGradient id="sky2" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#4f86c6"/><stop offset="1" stop-color="#a9cdf7"/></linearGradient>
+        <clipPath id="typeClip2"><rect class="hero-type" x="22" y="30" width="0" height="16"/></clipPath>
+      </defs>
+      <rect x="10" y="10" width="170" height="104" rx="8" fill="#2a2f36"/>
+      <rect x="18" y="18" width="154" height="88" rx="3" fill="#0d1117"/>
+      <text x="24" y="31" font-size="9" fill="#6e7681" font-family="monospace">host ~</text>
+      <g clip-path="url(#typeClip2)"><text x="24" y="44" font-size="11" fill="#e6edf3" font-family="monospace">$ tapsterctl tap</text></g>
+      <text class="hero-cmd" x="24" y="62" font-size="10" fill="#7ee787" font-family="monospace">→ HID: PULSE 40 ms</text>
+      <text class="hero-res" x="24" y="80" font-size="10" fill="#8b949e" font-family="monospace">✓ tap sent</text>
+      <rect x="80" y="114" width="30" height="10" fill="#3a4049"/><rect x="58" y="124" width="74" height="6" rx="3" fill="#3a4049"/>
+      <text x="95" y="144" font-size="10.5" fill="#555b66" text-anchor="middle">host: any PC or Pi</text>
+      <path d="M180 60 C 250 60 300 32 372 32" stroke="#8a9099" stroke-width="3" fill="none"/>
+      <path class="hero-usb" d="M180 60 C 250 60 300 32 372 32" pathLength="100" stroke="#257de0" stroke-width="8" stroke-linecap="round" fill="none"/>
+      <text x="262" y="66" font-size="10" fill="#555b66" text-anchor="middle">USB (HID)</text>
+      <rect x="372" y="14" width="78" height="38" rx="6" fill="#1f3b8f"/>
+      <text x="411" y="30" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">RP2040</text>
+      <text x="411" y="44" fill="#cdd9f5" font-size="9.5" text-anchor="middle">tapster dongle</text>
+      <g transform="translate(398,70)">
+        <text x="29" y="-2" font-size="9.5" fill="#555b66" text-anchor="middle">PULSE</text>
+        <path class="hero-pulse" d="M0 22 H12 V4 H44 V22 H58" stroke="#e0b000" stroke-width="2.5" fill="none"/>
+      </g>
+      <defs><clipPath id="scrClip2"><rect x="175" y="156" width="130" height="186" rx="6"/></clipPath></defs>
+      <!-- touch phone -->
+      <rect x="163" y="142" width="154" height="216" rx="20" fill="#2a2f36"/>
+      <rect x="175" y="156" width="130" height="186" rx="6" fill="url(#scr2)"/>
+      <rect x="222" y="147" width="36" height="4" rx="2" fill="#4a515b"/>
+      <g clip-path="url(#scrClip2)">
+        <rect x="183" y="164" width="114" height="62" rx="5" fill="url(#sky2)"/>
+        <path d="M183 226 L210 196 L226 212 L246 188 L297 222 V226 Z" fill="#2f5d3a"/>
+        <circle cx="281" cy="178" r="7" fill="#ffe08a"/>
+        <rect x="183" y="292" width="100" height="8" rx="4" fill="#3b4a5e"/>
+        <rect x="183" y="308" width="80" height="7" rx="4" fill="#2f3c4d"/>
+        <rect x="183" y="322" width="92" height="7" rx="4" fill="#2f3c4d"/>
+        <g transform="translate(240,262) scale(2)">
+          <path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="none" stroke="#ff8fa3" stroke-width="1.6"/>
+          <path class="hero-like" d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/>
+        </g>
+        <text class="hero-n0" x="270" y="267" font-size="13" fill="#cfe3ff" font-weight="700">128</text>
+        <text class="hero-n1" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">129</text>
+        <circle class="hero-ripple" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/>
+        <circle class="hero-ripple r2" cx="240" cy="256" r="0" fill="none" stroke="#7fb8ff" stroke-width="2"/>
+      </g>
+      <text x="330" y="292" font-size="11" fill="#8a9099">touch phone, tablet</text>
+      <text x="330" y="307" font-size="11" fill="#8a9099">or touch display</text>
+      <text x="330" y="322" font-size="11" fill="#8a9099">(no link to the host)</text>
+      <path d="M386 52 C 386 92 240 78 240 112" stroke="#e0b000" stroke-width="3" fill="none" opacity=".55"/>
+      <path class="hero-spark" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <ellipse cx="243" cy="261" rx="12" ry="3.5" fill="#000" opacity=".45"/>
+      <rect x="228" y="112" width="24" height="118" rx="9" fill="#2b2b2b" stroke="#8a96a8" stroke-width="1.5"/>
+      <rect x="236.5" y="228" width="7" height="24" rx="2" fill="#2b2b2b" stroke="#8a96a8" stroke-width="1"/>
+      <circle cx="240" cy="256" r="6.5" fill="#c9d3e0" stroke="#ffffff" stroke-width="1.5" opacity=".9"/>
+      <g clip-path="url(#scrClip2)">
+        <g transform="translate(240,250)"><g class="hero-float f1"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g>
+        <g transform="translate(240,250)"><g class="hero-float f2"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g>
+        <g transform="translate(240,250)"><g class="hero-float f3"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g>
+      </g>
+    </svg>
+    </figure>
+<pre><code>tapsterctl tap -w 40 -p 500 -n 100   <span class="c"># 100 taps of 40 ms, one every 500 ms</span></code></pre>
+  <p>The interesting mode is the <b>closed loop</b>: the clicker taps the touch display of the same computer that sends the command. Then the computer sees both ends of the touch.</p>
+</section>
+
 <section id="loop">
   <h2>Closing the loop: two clocks, one time base</h2>
   <p>The important design choice: <b>the dongle owns the timing, not the host</b>. The host sends "tap now" over USB HID, and that takes 1–3 ms with some jitter. That doesn't matter, because the RP2040 switches PULSE itself and records the exact edge time with its 1 µs hardware timer. It sends the timestamp back as an event.</p>

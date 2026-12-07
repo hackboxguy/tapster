@@ -87,6 +87,14 @@ main.blog .scen-fig { max-width: 640px; margin: 16px auto; }
   {{SNIP:photos}}
 </section>
 
+<section id="modes">
+  <h2>Two ways to use it</h2>
+  <p>The simplest use needs no feedback at all. The host sends "tap", the dongle pulses the tip, and the clicker taps whatever device it is clipped on: a phone, a tablet, a kiosk. That device needs no cable to the host and no special software. This <b>fire-and-forget</b> mode is enough for UI test scripts, demos and endurance runs with thousands of taps at exact intervals:</p>
+  {{SNIP:fireforget}}
+<pre><code>tapsterctl tap -w 40 -p 500 -n 100   <span class="c"># 100 taps of 40 ms, one every 500 ms</span></code></pre>
+  <p>The interesting mode is the <b>closed loop</b>: the clicker taps the touch display of the same computer that sends the command. Then the computer sees both ends of the touch.</p>
+</section>
+
 <section id="loop">
   <h2>Closing the loop: two clocks, one time base</h2>
   <p>The important design choice: <b>the dongle owns the timing, not the host</b>. The host sends "tap now" over USB HID, and that takes 1–3 ms with some jitter. That doesn't matter, because the RP2040 switches PULSE itself and records the exact edge time with its 1 µs hardware timer. It sends the timestamp back as an event.</p>
