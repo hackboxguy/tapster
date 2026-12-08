@@ -3,8 +3,11 @@
 One block per scene: `## <scene id>`, then the spoken text. The id matches `data-id` of the
 scene in `template.html`. Write numbers and symbols the way they should be spoken.
 
+## hook
+Every time you tap this touchscreen, the software finds out thirty four milliseconds later. I measured that with a toy screen clicker, and one small hack. Here is how.
+
 ## intro
-Have you ever seen one of these? It's an automatic screen clicker. It costs a few dollars, clips onto your phone, and taps the screen for you, again and again, like a finger that never gets tired. People buy them for tapping games, for sending likes on live streams, and for any boring tap they would rather not do themselves.
+So what is this toy? It's an automatic screen clicker. It costs a few dollars, clips onto your phone, and taps the screen for you, again and again, like a finger that never gets tired. People buy them for tapping games, for sending likes on live streams, and for any boring tap they would rather not do themselves.
 
 ## no-brain
 Here is the interesting part. Its little tip makes a real capacitive touch, exactly like your finger. But the gadget has no brain. It just taps at its own rhythm. A computer can't tell it when to tap, and it never tells anyone when it did.
@@ -34,7 +37,7 @@ So what did we gain? A tap is now a command. We call it a digital click. It is e
 The simplest way to use it is the one shot tap. The computer says tap. The dongle sends one pulse. And the tip presses whatever it is clipped on. The phone needs no cable and no special app. It simply thinks a finger touched it.
 
 ## tap-train
-One command can also fire a whole train of taps. You choose how many, how fast, and how long each one lasts. Here, four taps, one every half second, each forty milliseconds long. And the dongle keeps that rhythm exactly, for four taps or for forty thousand.
+One command can also fire a whole train of taps. You choose how many, how fast, and how long each one lasts. Here, eight taps, one every four hundred milliseconds, each forty milliseconds long. Watch them travel down the wire, one after the other. And the dongle keeps that rhythm exactly, for eight taps or for eighty thousand.
 
 ## who
 Who needs a robot finger? Anyone who builds or tests a product with a touchscreen. Test engineers, who tap through the same screens on every software build. Display and driver developers, who hear, it feels laggy, and need a number. Buyers comparing two panel suppliers. And anyone running endurance tests for hours with nobody in the room.

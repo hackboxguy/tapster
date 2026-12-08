@@ -10,6 +10,8 @@ Build it, then open it in a browser:
 - `narration.md`: the spoken text, one `## <scene id>` block per scene.
 - `build.py`: fills in the narration and embeds the photos, so the output is one file.
 - Photos come from `../auto-clicker/*.jpg`; the template refers to them as `{{IMG:name.jpg}}`.
+  A picture with that name in this directory wins (`part_*.jpg`: cut-outs of those photos for the parts list).
+- The histogram shows the measured taps of `../auto-clicker/data.json` (`{{DATA:down}}`).
 
 ## Editing a scene
 
@@ -20,6 +22,8 @@ Build it, then open it in a browser:
   until the narrator has finished.
 - `data-cap`: the caption at the bottom of the frame (empty: no caption).
 - `data-fn`: optional name of a JS function in `fns` that starts when the scene appears.
+- `data-click`: optional tap sounds, `"0.9:1.8"` = at 0.9 s, repeated every 1.8 s; `"3,4,5,6:8"` = four taps
+  in each 8 s cycle. Set it to the moments when a tap lands in the animation of the scene.
 
 Scenes play in document order: move a `<section>` to reorder, delete it to cut.
 To add a scene, copy a similar one, give it a new `data-id` and add a `## <id>` block to
@@ -38,7 +42,7 @@ This needs Chromium (or Chrome) and ffmpeg. A headless browser plays the page on
 simulated clock and every frame goes to ffmpeg, so the result does not depend on the
 speed of the computer. A full render takes several minutes. The MP4 is not kept in git.
 
-- The music is the same as in the page. `--no-music` leaves it out.
+- The music and the tap sounds are the same as in the page. `--no-music` leaves the music out.
 - The browser voice cannot be recorded this way. For a spoken track, record (or generate)
   one audio file per scene and name it after the scene id: `intro.wav`, `hack.mp3`, ...
   (the ids are the headings of `narration.md`). Give the directory to `--narration`.
@@ -46,6 +50,18 @@ speed of the computer. A full render takes several minutes. The MP4 is not kept 
   Scenes without a file keep their normal length.
 - `--height 720`, `--height 1440` or `--height 2160` change the size; `--fps` the frame rate.
 - `build.py --help` lists all options.
+
+### Narration with ElevenLabs
+
+    python3 docs/src/video-draft/build.py --tts-list                 # voices of the account, characters left
+    python3 docs/src/video-draft/build.py --tts --voice Chris        # voice/<scene id>.mp3 for every scene
+    python3 docs/src/video-draft/build.py --tts --voice Chris --mp4  # ... and the MP4 with that voice
+
+`--tts` sends the text of `narration.md` to the ElevenLabs text-to-speech service. The API key
+comes from the environment variable `ELEVENLABS_API_KEY` or from the file `~/.elevenlabs_key`
+(permissions of the key: Text to Speech, Voices: read, User: read). A scene is only sent again
+when its text, the voice or the model changes. The files in `voice/` are not kept in git.
+`--tts-scenes hook,intro` makes only these scenes, for a test of a voice.
 
 ## Playing and recording
 

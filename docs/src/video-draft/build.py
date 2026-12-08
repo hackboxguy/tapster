@@ -11,25 +11,39 @@
 #
 # --mp4 needs Chromium (or Chrome) and ffmpeg. A headless browser plays the page on a
 # simulated clock, so every frame is exact and the speed of the computer does not
-# matter. The music is rendered by the page itself. The browser voice cannot be
+# matter. The music and the tap sounds are rendered by the page itself. The browser voice cannot be
 # recorded: for a spoken track, give --narration a directory with one audio file per
 # scene, named after the scene id (intro.wav, hack.mp3, ...; ids are in narration.md).
 # A scene stays on screen until its audio file has ended.
-import argparse, base64, html, json, os, re, shutil, subprocess, sys, tempfile, time, wave
+#
+# --tts makes those files with the ElevenLabs text-to-speech service, from narration.md:
+#
+#   python3 docs/src/video-draft/build.py --tts-list                  # voices of the account, characters left
+#   python3 docs/src/video-draft/build.py --tts --voice NAME          # voice/<scene id>.mp3 for every scene
+#   python3 docs/src/video-draft/build.py --tts --voice NAME --mp4    # ... and the MP4 with that voice
+#
+# The API key is read from the environment variable ELEVENLABS_API_KEY or from the file
+# ~/.elevenlabs_key. A scene is only sent again when its text, the voice or the model changes.
+import argparse, base64, hashlib, html, json, os, re, shutil, subprocess, sys, tempfile, time, wave
+import urllib.error, urllib.request
 
 here = os.path.dirname(os.path.abspath(__file__))
 photos = os.path.join(here, '..', 'auto-clicker')
 docs = os.path.normpath(os.path.join(here, '..', '..'))
 
 
-def build_html(out):
-    page = open(os.path.join(here, 'template.html'), encoding='utf-8').read()
-
+def read_narration():
     # narration.md: "## scene-id" followed by the spoken text of that scene
     narration = {}
     for block in re.split(r'^## +', open(os.path.join(here, 'narration.md'), encoding='utf-8').read(), flags=re.M)[1:]:
         name, _, text = block.partition('\n')
         narration[name.strip()] = ' '.join(text.split())
+    return narration
+
+
+def build_html(out):
+    page = open(os.path.join(here, 'template.html'), encoding='utf-8').read()
+    narration = read_narration()
 
     def say(m):
         if m.group(1) not in narration:
@@ -37,11 +51,14 @@ def build_html(out):
         return html.escape(narration[m.group(1)], quote=True)
 
     def img(m):
-        with open(os.path.join(photos, m.group(1)), 'rb') as f:
+        own = os.path.join(here, m.group(1))          # a picture next to this script, else a photo of the manual
+        with open(own if os.path.exists(own) else os.path.join(photos, m.group(1)), 'rb') as f:
             return 'data:image/jpeg;base64,' + base64.b64encode(f.read()).decode()
 
     page = re.sub(r'\{\{SAY:([\w-]+)\}\}', say, page)
     page = re.sub(r'\{\{IMG:([\w.-]+)\}\}', img, page)
+    data = json.load(open(os.path.join(photos, 'data.json'), encoding='utf-8'))   # measured latency data of the manual
+    page = re.sub(r'\{\{DATA:(\w+)\}\}', lambda m: json.dumps(data[m.group(1)]), page)
     ids = re.findall(r'<section class="scene[^>]*data-id="([\w-]+)"', page)
     unused = set(narration) - set(ids)
     if unused:
@@ -50,6 +67,89 @@ def build_html(out):
         f.write(page)
     print('wrote %s (%d kB, %d scenes)' % (os.path.relpath(out), len(page) // 1024, len(ids)))
     return ids
+
+
+# ---------------------------------------------------------------- narration with ElevenLabs
+
+API = 'https://api.elevenlabs.io/v1'
+
+
+def eleven(path, body=None):
+    key = os.environ.get('ELEVENLABS_API_KEY')
+    if not key:
+        try:
+            key = open(os.path.expanduser('~/.elevenlabs_key')).read().strip()
+        except OSError:
+            sys.exit('no ElevenLabs API key: set ELEVENLABS_API_KEY or put the key in ~/.elevenlabs_key')
+    req = urllib.request.Request(API + path, headers={'xi-api-key': key, 'Content-Type': 'application/json'},
+                                 data=None if body is None else json.dumps(body).encode())
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            data = r.read()
+            return data if r.headers.get('Content-Type', '').startswith('audio') else json.loads(data)
+    except urllib.error.HTTPError as e:
+        try:
+            detail = json.loads(e.read()).get('detail')
+            detail = detail.get('message', detail) if isinstance(detail, dict) else detail
+        except Exception:
+            detail = ''
+        sys.exit('ElevenLabs: HTTP %d for %s: %s' % (e.code, path.split('?')[0], detail or e.reason))
+    except urllib.error.URLError as e:
+        sys.exit('ElevenLabs: cannot connect: %s' % e.reason)
+
+
+def tts_quota():
+    try:
+        s = eleven('/user/subscription')
+        return s['character_limit'] - s['character_count'], s['character_limit']
+    except SystemExit:           # the key may not have the permission to read the account
+        return None, None
+
+
+def tts_list():
+    voices = eleven('/voices')['voices']
+    print('%-24s %-22s %-12s %s' % ('name', 'voice id', 'category', 'description'))
+    for v in sorted(voices, key=lambda v: (v.get('category', ''), v['name'])):
+        lab = v.get('labels') or {}
+        print('%-24s %-22s %-12s %s' % (v['name'][:24], v['voice_id'], v.get('category', ''),
+              ', '.join(x for x in (lab.get('gender'), lab.get('age'), lab.get('accent'), lab.get('descriptive') or lab.get('description'), lab.get('use_case')) if x)))
+    left, limit = tts_quota()
+    if left is not None:
+        print('characters left in this period: %d of %d' % (left, limit))
+    print('narration.md has %d characters' % sum(len(t) for t in read_narration().values()))
+
+
+def tts_build(ids, a):
+    narration, out = read_narration(), a.narration
+    wanted = [i for i in ids if i in narration and (not a.tts_scenes or i in a.tts_scenes.split(','))]
+    voices = eleven('/voices')['voices']
+    match = [v for v in voices if a.voice in (v['voice_id'], v['name'])] or [v for v in voices if v['name'].lower().startswith(a.voice.lower())]
+    if len(match) != 1:
+        sys.exit('voice "%s" %s; see --tts-list' % (a.voice, 'is not in this account' if not match else 'fits more than one voice: ' + ', '.join(v['name'] for v in match)))
+    voice = match[0]
+    os.makedirs(out, exist_ok=True)
+    meta_file = os.path.join(out, 'made.json')       # what each file was made from, to send only the changed scenes
+    meta = json.load(open(meta_file)) if os.path.exists(meta_file) else {}
+    stamp = lambda i: hashlib.sha256('|'.join((voice['voice_id'], a.tts_model, narration[i])).encode()).hexdigest()
+    todo = [i for i in wanted if meta.get(i) != stamp(i) or not os.path.exists(os.path.join(out, i + '.mp3'))]
+    need = sum(len(narration[i]) for i in todo)
+    left, limit = tts_quota()
+    print('voice %s (%s), model %s: %d of %d scenes to make, %d characters%s' % (voice['name'], voice['voice_id'], a.tts_model, len(todo), len(wanted), need,
+          '' if left is None else ', %d left in this period' % left))
+    if left is not None and need > left:
+        sys.exit('not enough characters left; use --tts-scenes to make a part of the scenes')
+    for i in todo:
+        k = ids.index(i)                     # the text of the neighbour scenes keeps the tone of voice continuous
+        audio = eleven('/text-to-speech/%s?output_format=mp3_44100_128' % voice['voice_id'], {
+            'text': narration[i], 'model_id': a.tts_model,
+            'previous_text': narration.get(ids[k - 1], '') if k else '',
+            'next_text': narration.get(ids[k + 1], '') if k + 1 < len(ids) else ''})
+        with open(os.path.join(out, i + '.mp3'), 'wb') as f:
+            f.write(audio)
+        meta[i] = stamp(i)
+        json.dump(meta, open(meta_file, 'w'), indent=1)
+        print('  %-14s %5.1f s  (%d characters)' % (i, audio_length(os.path.join(out, i + '.mp3')), len(narration[i])), flush=True)
+    print('narration files are in %s' % os.path.relpath(out))
 
 
 # ---------------------------------------------------------------- MP4 rendering
@@ -235,11 +335,13 @@ def build_mp4(page, ids, a):
         # sound: music from the page (quieter while a narration file plays) + the narration files
         voice = [(spoken[i][0], t + 0.4, t + 0.4 + spoken[i][1]) for i, t in timeline if i in spoken]
         inputs, filters, mix = [], [], []
-        if not a.no_music:
-            pcm = base64.b64decode(br.js('renderMusic(%r, %s)' % (seconds, json.dumps([[b, e] for f, b, e in voice])), wait=True))
-            with wave.open(music, 'wb') as wv:
-                wv.setnchannels(1); wv.setsampwidth(2); wv.setframerate(44100); wv.writeframes(pcm)
-            inputs += ['-i', music]; mix.append('[1:a]')
+        # the page renders its own sound: the music (unless --no-music) and the tap sounds of the animations
+        clicks = br.js('window.__clicks || []')
+        pcm = base64.b64decode(br.js('renderMusic(%r, %s, %s, %s)' % (seconds, json.dumps([[b, e] for f, b, e in voice]), json.dumps(clicks),
+                                     'false' if a.no_music else 'true'), wait=True))
+        with wave.open(music, 'wb') as wv:
+            wv.setnchannels(1); wv.setsampwidth(2); wv.setframerate(44100); wv.writeframes(pcm)
+        inputs += ['-i', music]; mix.append('[1:a]')
         for f, b, e in voice:
             n = len(inputs) // 2 + 1
             inputs += ['-i', f]
@@ -259,7 +361,7 @@ def build_mp4(page, ids, a):
         sys.exit('ffmpeg failed while adding the sound')
     shutil.rmtree(tmp, ignore_errors=True)
     print('wrote %s (%d:%02d, %.1f MB, %s)' % (os.path.relpath(out), seconds // 60, seconds % 60, os.path.getsize(out) / 1e6,
-          ' + '.join((['music'] if not a.no_music else []) + (['narration'] if voice else [])) or 'no sound'))
+          ' + '.join((['music'] if not a.no_music else []) + ['%d tap sounds' % len(clicks)] + (['narration'] if voice else []))))
 
 
 def main():
@@ -270,11 +372,23 @@ def main():
     ap.add_argument('--fps', type=int, default=30, help='frames per second of the MP4 (default: 30)')
     ap.add_argument('--height', type=int, default=1080, help='height of the MP4 in pixels, 16:9 (default: 1080; 720, 1440 and 2160 are also common)')
     ap.add_argument('--narration', metavar='DIR', help='directory with one audio file per scene: <scene id>.wav (or mp3, m4a, ogg, flac, opus)')
+    ap.add_argument('--tts', action='store_true', help='make the narration files with ElevenLabs (into --narration, default: voice/ next to this script) and use them for --mp4')
+    ap.add_argument('--voice', metavar='NAME', help='ElevenLabs voice for --tts: name or voice id (see --tts-list)')
+    ap.add_argument('--tts-model', default='eleven_multilingual_v2', metavar='ID', help='ElevenLabs model (default: eleven_multilingual_v2)')
+    ap.add_argument('--tts-scenes', metavar='ID,ID', help='only these scene ids for --tts, for a test of a voice')
+    ap.add_argument('--tts-list', action='store_true', help='list the ElevenLabs voices of the account and the characters left, then stop')
     ap.add_argument('--no-music', action='store_true', help='MP4 without the background music')
     ap.add_argument('--scenes', metavar='N[-M]', help='render only these scenes (1 = first), for a quick check')
     ap.add_argument('--chrome', metavar='PATH', help='Chromium or Chrome program to use')
     a = ap.parse_args()
+    if a.tts_list:
+        return tts_list()
     ids = build_html(a.html)
+    if a.tts:
+        if not a.voice:
+            sys.exit('--tts needs --voice NAME (see --tts-list)')
+        a.narration = a.narration or os.path.join(here, 'voice')
+        tts_build(ids, a)
     if a.mp4:
         build_mp4(a.html, ids, a)
 

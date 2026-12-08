@@ -82,35 +82,54 @@
   #sqClock { white-space:nowrap; font-size:33px; font-weight:800; color:var(--acc); font-variant-numeric:tabular-nums; min-height:62px; margin:4px 0 26px; }
   #sqLog { font-size:25px; line-height:1.4; }
 
-  /* multi-pulse variant of the one-shot figure (one cycle = 8 s, taps at 3.0 / 4.0 / 5.0 / 6.0 s) */
+  /* tap-train variant of the one-shot figure. One cycle = 10 s: pulse k leaves the dongle at 3.0 + 0.4 k s,
+     travels 1 s on the wire (two or three pulses are on the wire at once) and lands at 4.0 + 0.4 k s. */
   @keyframes mtype { 0%,2% { width:0; } 12%,94% { width:150px; } 100% { width:0; } }
   @keyframes mcmd { 0%,14% { opacity:0; } 16%,94% { opacity:1; } 100% { opacity:0; } }
-  @keyframes mres { 0%,82% { opacity:0; } 84%,94% { opacity:1; } 100% { opacity:0; } }
+  @keyframes mres { 0%,73% { opacity:0; } 75%,94% { opacity:1; } 100% { opacity:0; } }
   @keyframes musb { 0%,16% { stroke-dasharray:0 200; opacity:0; } 17% { stroke-dasharray:8 200; stroke-dashoffset:8; opacity:1; } 26% { stroke-dasharray:8 200; stroke-dashoffset:-92; opacity:1; } 28%,100% { stroke-dasharray:8 200; stroke-dashoffset:-100; opacity:0; } }
-  @keyframes mpulse { 0%,29% { opacity:0; } 30%,36% { opacity:1; } 38%,100% { opacity:0; } }
-  @keyframes mspark { 0%,29% { stroke-dasharray:0 200; opacity:0; } 30% { stroke-dasharray:10 200; stroke-dashoffset:10; opacity:1; } 36% { stroke-dasharray:10 200; stroke-dashoffset:-92; opacity:1; } 37%,100% { stroke-dasharray:10 200; stroke-dashoffset:-100; opacity:0; } }
-  @keyframes mripple { 0%,36% { r:0; opacity:0; } 37.5% { r:4; opacity:1; } 49% { r:110; opacity:0; } 100% { r:110; opacity:0; } }
-  @keyframes mlike { 0%,37% { opacity:0; } 38%,94% { opacity:1; } 100% { opacity:0; } }
-  @keyframes mfloat { 0%,36% { transform:translate(0,0) scale(.5); opacity:0; } 38% { opacity:1; } 50%,100% { transform:translate(var(--dx),var(--dy)) scale(1.6); opacity:0; } }
-  @keyframes mn0 { 0%,37.4% { opacity:1; } 37.5%,96% { opacity:0; } 100% { opacity:1; } }
-  @keyframes mn1 { 0%,37.4% { opacity:0; } 37.5%,49.9% { opacity:1; } 50%,100% { opacity:0; } }
-  @keyframes mn2 { 0%,49.9% { opacity:0; } 50%,62.4% { opacity:1; } 62.5%,100% { opacity:0; } }
-  @keyframes mn3 { 0%,62.4% { opacity:0; } 62.5%,74.9% { opacity:1; } 75%,100% { opacity:0; } }
-  @keyframes mn4 { 0%,74.9% { opacity:0; } 75%,94% { opacity:1; } 100% { opacity:0; } }
-  .m-type { animation:mtype 8s steps(21,end) infinite; } .m-cmd { animation:mcmd 8s linear infinite; } .m-res { animation:mres 8s linear infinite; }
-  .m-usb { stroke-dasharray:0 200; animation:musb 8s linear infinite; }
-  .m-pulse { opacity:0; animation:mpulse 8s linear infinite; }
-  .m-spark { stroke-dasharray:0 200; opacity:0; animation:mspark 8s linear infinite; }
-  .m-ripple { opacity:0; animation:mripple 8s ease-out infinite; }
-  .m-like { animation:mlike 8s linear infinite; }
-  .m-float { opacity:0; animation:mfloat 8s ease-out infinite; }
-  .m-float.f1 { --dx:-34px; --dy:-60px; } .m-float.f2 { --dx:14px; --dy:-70px; animation-delay:1s; } .m-float.f3 { --dx:44px; --dy:-52px; animation-delay:2s; } .m-float.f4 { --dx:-10px; --dy:-66px; animation-delay:3s; }
-  .m-n0 { animation:mn0 8s linear infinite; } .m-n1,.m-n2,.m-n3,.m-n4 { opacity:0; } .m-n1 { animation:mn1 8s linear infinite; } .m-n2 { animation:mn2 8s linear infinite; } .m-n3 { animation:mn3 8s linear infinite; } .m-n4 { animation:mn4 8s linear infinite; }
+  @keyframes mpulse { 0%,29.9% { opacity:0; } 30%,33% { opacity:1; } 35%,100% { opacity:0; } }
+  @keyframes mspark { 0%,29.9% { stroke-dasharray:0 200; opacity:0; } 30% { stroke-dasharray:10 200; stroke-dashoffset:10; opacity:1; } 40% { stroke-dasharray:10 200; stroke-dashoffset:-92; opacity:1; } 40.5%,100% { stroke-dasharray:10 200; stroke-dashoffset:-100; opacity:0; } }
+  @keyframes mripple { 0%,39.9% { r:0; opacity:0; } 40.5% { r:4; opacity:1; } 48% { r:80; opacity:0; } 100% { r:80; opacity:0; } }
+  @keyframes mlike { 0%,39.9% { opacity:0; } 40.5%,94% { opacity:1; } 100% { opacity:0; } }
+  @keyframes mfloat { 0%,39.9% { transform:translate(0,0) scale(.5); opacity:0; } 41% { opacity:1; } 52%,100% { transform:translate(var(--dx),var(--dy)) scale(1.6); opacity:0; } }
+  @keyframes mn0 { 0%,39.9% { opacity:1; } 40%,96% { opacity:0; } 100% { opacity:1; } }
+  @keyframes mn1 { 0%,39.9% { opacity:0; } 40%,43.9% { opacity:1; } 44%,100% { opacity:0; } }
+  @keyframes mn2 { 0%,43.9% { opacity:0; } 44%,47.9% { opacity:1; } 48%,100% { opacity:0; } }
+  @keyframes mn3 { 0%,47.9% { opacity:0; } 48%,51.9% { opacity:1; } 52%,100% { opacity:0; } }
+  @keyframes mn4 { 0%,51.9% { opacity:0; } 52%,55.9% { opacity:1; } 56%,100% { opacity:0; } }
+  @keyframes mn5 { 0%,55.9% { opacity:0; } 56%,59.9% { opacity:1; } 60%,100% { opacity:0; } }
+  @keyframes mn6 { 0%,59.9% { opacity:0; } 60%,63.9% { opacity:1; } 64%,100% { opacity:0; } }
+  @keyframes mn7 { 0%,63.9% { opacity:0; } 64%,67.9% { opacity:1; } 68%,100% { opacity:0; } }
+  @keyframes mn8 { 0%,67.9% { opacity:0; } 68%,94% { opacity:1; } 100% { opacity:0; } }
+  .m-type { animation:mtype 10s steps(21,end) infinite; } .m-cmd { animation:mcmd 10s linear infinite; } .m-res { animation:mres 10s linear infinite; }
+  .m-usb { stroke-dasharray:0 200; animation:musb 10s linear infinite; }
+  .m-pulse { opacity:0; animation:mpulse 10s linear infinite; }
+  .m-spark { stroke-dasharray:0 200; opacity:0; animation:mspark 10s linear infinite; }
+  .m-ripple { opacity:0; animation:mripple 10s ease-out infinite; }
+  .m-like { animation:mlike 10s linear infinite; }
+  .m-float { opacity:0; animation:mfloat 10s ease-out infinite; }
+  [class^="m-n"] { opacity:0; } .m-n0 { opacity:1; }
+  .m-n0 { animation:mn0 10s linear infinite; }
+  .m-n1 { animation:mn1 10s linear infinite; }
+  .m-n2 { animation:mn2 10s linear infinite; }
+  .m-n3 { animation:mn3 10s linear infinite; }
+  .m-n4 { animation:mn4 10s linear infinite; }
+  .m-n5 { animation:mn5 10s linear infinite; }
+  .m-n6 { animation:mn6 10s linear infinite; }
+  .m-n7 { animation:mn7 10s linear infinite; }
+  .m-n8 { animation:mn8 10s linear infinite; }
   .opt { font:22px ui-monospace,Menlo,Consolas,monospace; color:var(--green); background:#05070a; border:2px solid #3a4452; border-radius:8px; padding:10px 14px; white-space:nowrap; }
   .photos { display:flex; gap:26px; justify-content:center; align-items:flex-start; margin-top:18px; }
   .photos figure { margin:0; font-size:19px; line-height:1.3; color:var(--dim); text-align:center; }
   .photos img { display:block; border-radius:10px; margin:0 auto 8px; }
   .photos figcaption { max-width:var(--w,320px); margin:0 auto; }
+
+  .parts { display:flex; gap:34px; justify-content:center; margin-top:26px; }
+  .parts figure { margin:0; text-align:center; font-size:23px; line-height:1.3; }
+  .parts img { display:block; width:230px; height:250px; object-fit:cover; border-radius:12px; margin-bottom:12px; }
+  .hookbar { height:14px; background:#1b2430; border-radius:7px; margin-top:14px; overflow:hidden; }
+  .hookbar i { display:block; height:100%; width:0; background:var(--acc); }
 
   /* 1 intro: fixed tip, travelling pulse, ripple (1.8 s cycle) */
   .pl { stroke-dasharray:34 1000; animation:pl 1.8s linear infinite; }
@@ -167,8 +186,30 @@
 <body>
 <div id="stage">
 
+  <!-- 0 HOOK: cold open with the result -->
+  <section class="scene" data-id="hook" data-say="{{SAY:hook}}" data-t="8" data-fn="hook" data-click="0.9:1.8" data-cap="Every tap on this touchscreen reaches the software 34 milliseconds late. I measured that with a toy screen clicker and one small hack.">
+    <svg width="600" height="430" viewBox="0 0 600 430" style="position:absolute;left:70px;top:90px" font-size="20">
+      <rect x="40" y="110" width="520" height="300" rx="18" fill="#151b24" stroke="#3a4452" stroke-width="3"/>
+      <circle class="rp" cx="300" cy="260" r="140" fill="none" stroke="#ffb020" stroke-width="4"/>
+      <circle class="rp r2" cx="300" cy="260" r="140" fill="none" stroke="#ffb020" stroke-width="3"/>
+      <rect x="0" y="10" width="130" height="60" rx="8" fill="#1b2430" stroke="#3a4452" stroke-width="3"/><text x="65" y="47" text-anchor="middle">clicker</text>
+      <path d="M130 40 H300 V230" fill="none" stroke="#5b6675" stroke-width="8" stroke-linecap="round"/>
+      <path class="pl" d="M130 40 H300 V230" fill="none" stroke="#ffb020" stroke-width="8" stroke-linecap="round"/>
+      <circle class="tipglow" cx="300" cy="260" r="30" fill="#c9d2dc" stroke="#5b6675" stroke-width="6"/>
+      <text x="300" y="392" text-anchor="middle" style="fill:#8b96a5">touch tip: fixed on the glass</text>
+    </svg>
+    <div class="hooknum" style="top:120px;width:480px">
+      <div style="font-size:26px;color:var(--dim)">finger down → software knows</div>
+      <div class="big" id="hookNum" style="font-size:124px;white-space:nowrap">0 ms</div>
+      <div class="hookbar"><i id="hookBar"></i></div>
+      <div class="fade" style="animation-delay:3.6s;display:flex;align-items:center;gap:20px;margin-top:34px;font-size:26px;line-height:1.35">
+        <img src="{{IMG:stock2.jpg}}" alt="" style="height:150px;border-radius:10px;background:#fff">
+        <span>measured with this<br><b style="color:var(--acc)">toy screen clicker</b><br>and one small hack</span></div>
+    </div>
+  </section>
+
   <!-- 1 WHAT IS IT -->
-  <section class="scene" data-id="intro" data-say="{{SAY:intro}}" data-t="9" data-cap="This is an automatic screen clicker. It costs a few dollars, clips onto a phone or tablet, and taps the glass for you, over and over, like a finger that never gets tired.">
+  <section class="scene" data-id="intro" data-say="{{SAY:intro}}" data-t="9" data-click="0.9:1.8" data-cap="This is an automatic screen clicker. It costs a few dollars, clips onto a phone or tablet, and taps the glass for you, over and over, like a finger that never gets tired.">
     <h1>Meet the automatic screen clicker</h1>
     <svg width="600" height="430" viewBox="0 0 600 430" style="position:absolute;left:70px;top:130px" font-size="20">
       <rect x="40" y="110" width="520" height="300" rx="18" fill="#151b24" stroke="#3a4452" stroke-width="3"/>
@@ -374,7 +415,7 @@
   </section>
 
   <!-- ONE-SHOT (figure from the docs) -->
-  <section class="scene" data-id="one-shot" data-say="{{SAY:one-shot}}" data-t="12" data-cap="The simplest use is the one-shot tap. The computer says tap, the dongle sends one pulse, and the tip presses whatever it is clipped on. The phone needs no cable and no special app.">
+  <section class="scene" data-id="one-shot" data-click="1.72:4" data-say="{{SAY:one-shot}}" data-t="12" data-cap="The simplest use is the one-shot tap. The computer says tap, the dongle sends one pulse, and the tip presses whatever it is clipped on. The phone needs no cable and no special app.">
     <h1>Mode 1: one-shot tap<small>fire and forget: tap any phone, tablet or kiosk</small></h1>
     <div class="docrow"><figure class="docfig"><svg class="diagram narrow" viewBox="-26 0 506 362" role="img" aria-labelledby="heroT2">
       <title id="heroT2">Fire-and-forget: the host sends a tap command to the dongle. The clicker touches the like button on a separate touch phone. Nothing comes back to the host.</title>
@@ -442,7 +483,7 @@
   </section>
 
   <!-- TAP TRAIN (multi-pulse variant of the one-shot figure) -->
-  <section class="scene" data-id="tap-train" data-say="{{SAY:tap-train}}" data-t="17" data-cap="One command can also fire a whole train of taps. You choose how many, how fast and how long each one lasts, and the dongle keeps the rhythm exactly.">
+  <section class="scene" data-id="tap-train" data-click="4,4.4,4.8,5.2,5.6,6,6.4,6.8:10" data-say="{{SAY:tap-train}}" data-t="20" data-cap="One command can also fire a whole train of taps. You choose how many, how fast and how long each one lasts, and the dongle keeps the rhythm exactly.">
     <h1>Mode 1: tap trains<small>many taps with a set count, rate and duration</small></h1>
     <div class="docrow"><figure class="docfig"><svg class="diagram narrow" viewBox="-26 0 506 362" role="img" aria-labelledby="heroT3">
       <title id="heroT3">Fire-and-forget: the host sends a tap command to the dongle. The clicker touches the like button on a separate touch phone. Nothing comes back to the host.</title>
@@ -454,9 +495,9 @@
       <rect x="10" y="10" width="170" height="104" rx="8" fill="#2a2f36"/>
       <rect x="18" y="18" width="154" height="88" rx="3" fill="#0d1117"/>
       <text x="24" y="31" font-size="9" fill="#6e7681" font-family="monospace">host ~</text>
-      <g clip-path="url(#typeClipM)"><text x="24" y="44" font-size="11" fill="#e6edf3" font-family="monospace">$ tapsterctl tap -n 4</text></g>
-      <text class="m-cmd" x="24" y="62" font-size="10" fill="#7ee787" font-family="monospace">→ HID: 4 × PULSE 40 ms</text>
-      <text class="m-res" x="24" y="80" font-size="10" fill="#8b949e" font-family="monospace">✓ 4 taps sent</text>
+      <g clip-path="url(#typeClipM)"><text x="24" y="44" font-size="11" fill="#e6edf3" font-family="monospace">$ tapsterctl tap -n 8</text></g>
+      <text class="m-cmd" x="24" y="62" font-size="10" fill="#7ee787" font-family="monospace">→ HID: 8 × PULSE 40 ms</text>
+      <text class="m-res" x="24" y="80" font-size="10" fill="#8b949e" font-family="monospace">✓ 8 taps sent</text>
       <rect x="80" y="114" width="30" height="10" fill="#3a4049"/><rect x="58" y="124" width="74" height="6" rx="3" fill="#3a4049"/>
       <text x="95" y="144" font-size="10.5" fill="#555b66" text-anchor="middle">host: any PC or Pi</text>
       <path d="M180 60 C 250 60 300 32 372 32" stroke="#8a9099" stroke-width="3" fill="none"/>
@@ -466,8 +507,8 @@
       <text x="411" y="30" fill="#fff" font-size="11.5" font-weight="700" text-anchor="middle">RP2040</text>
       <text x="411" y="44" fill="#cdd9f5" font-size="9.5" text-anchor="middle">tapster dongle</text>
       <g transform="translate(398,70)">
-        <text x="29" y="-2" font-size="9.5" fill="#555b66" text-anchor="middle">PULSE × 4</text>
-        <path d="M0 22 H3 V4 H11 V22 H17 V4 H25 V22 H31 V4 H39 V22 H45 V4 H53 V22 H58" stroke="#e0b000" stroke-width="2.5" fill="none" opacity=".25"/><path class="m-pulse" style="animation-delay:0s" d="M3 22 V4 H11 V22" stroke="#e0b000" stroke-width="2.5" fill="none"/><path class="m-pulse" style="animation-delay:1s" d="M17 22 V4 H25 V22" stroke="#e0b000" stroke-width="2.5" fill="none"/><path class="m-pulse" style="animation-delay:2s" d="M31 22 V4 H39 V22" stroke="#e0b000" stroke-width="2.5" fill="none"/><path class="m-pulse" style="animation-delay:3s" d="M45 22 V4 H53 V22" stroke="#e0b000" stroke-width="2.5" fill="none"/>
+        <text x="29" y="-2" font-size="9.5" fill="#555b66" text-anchor="middle">PULSE × 8</text>
+        <path d="M0 22 H1 V4 H5 V22 H8 V4 H12 V22 H15 V4 H19 V22 H22 V4 H26 V22 H29 V4 H33 V22 H36 V4 H40 V22 H43 V4 H47 V22 H50 V4 H54 V22 H58" stroke="#e0b000" stroke-width="2" fill="none" opacity=".25"/><path class="m-pulse" style="animation-delay:0.0s" d="M1 22 V4 H5 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:0.4s" d="M8 22 V4 H12 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:0.8s" d="M15 22 V4 H19 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:1.2s" d="M22 22 V4 H26 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:1.6s" d="M29 22 V4 H33 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:2.0s" d="M36 22 V4 H40 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:2.4s" d="M43 22 V4 H47 V22" stroke="#e0b000" stroke-width="2" fill="none"/><path class="m-pulse" style="animation-delay:2.8s" d="M50 22 V4 H54 V22" stroke="#e0b000" stroke-width="2" fill="none"/>
       </g>
       <defs><clipPath id="scrClip3"><rect x="175" y="156" width="130" height="186" rx="6"/></clipPath></defs>
       <!-- touch phone -->
@@ -485,28 +526,26 @@
           <path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="none" stroke="#ff8fa3" stroke-width="1.6"/>
           <path class="m-like" d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/>
         </g>
-        <text class="m-n0" x="270" y="267" font-size="13" fill="#cfe3ff" font-weight="700">128</text><text class="m-n1" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">129</text><text class="m-n2" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">130</text><text class="m-n3" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">131</text><text class="m-n4" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">132</text>
-        <circle class="m-ripple" style="animation-delay:0s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:1s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:2s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:3s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/>
+        <text class="m-n0" x="270" y="267" font-size="13" fill="#cfe3ff" font-weight="700">128</text><text class="m-n1" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">129</text><text class="m-n2" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">130</text><text class="m-n3" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">131</text><text class="m-n4" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">132</text><text class="m-n5" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">133</text><text class="m-n6" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">134</text><text class="m-n7" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">135</text><text class="m-n8" x="270" y="267" font-size="13" fill="#ff8fa3" font-weight="700">136</text>
+        <circle class="m-ripple" style="animation-delay:0.0s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:0.4s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:0.8s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:1.2s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:1.6s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:2.0s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:2.4s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/><circle class="m-ripple" style="animation-delay:2.8s" cx="240" cy="256" r="0" fill="rgba(127,184,255,.18)" stroke="#7fb8ff" stroke-width="3"/>
       </g>
       <text x="330" y="292" font-size="11" fill="#8a9099">touch phone, tablet</text>
       <text x="330" y="307" font-size="11" fill="#8a9099">or touch display</text>
       <text x="330" y="322" font-size="11" fill="#8a9099">(no link to the host)</text>
       <path d="M386 52 C 386 92 240 78 240 112" stroke="#e0b000" stroke-width="3" fill="none" opacity=".55"/>
-      <path class="m-spark" style="animation-delay:0s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:1s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:2s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:3s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/>
+      <path class="m-spark" style="animation-delay:0.0s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:0.4s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:0.8s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:1.2s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:1.6s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:2.0s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:2.4s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/><path class="m-spark" style="animation-delay:2.8s" d="M386 52 C 386 92 240 78 240 112" pathLength="100" stroke="#ffd21a" stroke-width="7" stroke-linecap="round" fill="none"/>
       <ellipse cx="243" cy="261" rx="12" ry="3.5" fill="#000" opacity=".45"/>
       <rect x="228" y="112" width="24" height="118" rx="9" fill="#2b2b2b" stroke="#8a96a8" stroke-width="1.5"/>
       <rect x="236.5" y="228" width="7" height="24" rx="2" fill="#2b2b2b" stroke="#8a96a8" stroke-width="1"/>
       <circle cx="240" cy="256" r="6.5" fill="#c9d3e0" stroke="#ffffff" stroke-width="1.5" opacity=".9"/>
       <g clip-path="url(#scrClip3)">
-        <g transform="translate(240,250)"><g class="m-float f1"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g>
-        <g transform="translate(240,250)"><g class="m-float f2"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g>
-        <g transform="translate(240,250)"><g class="m-float f3"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g>
+        <g transform="translate(240,250)"><g class="m-float" style="--dx:-34px;--dy:-60px;animation-delay:0.0s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:14px;--dy:-70px;animation-delay:0.4s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:44px;--dy:-52px;animation-delay:0.8s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:-10px;--dy:-66px;animation-delay:1.2s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:30px;--dy:-62px;animation-delay:1.6s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:-40px;--dy:-48px;animation-delay:2.0s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:4px;--dy:-74px;animation-delay:2.4s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g><g transform="translate(240,250)"><g class="m-float" style="--dx:48px;--dy:-60px;animation-delay:2.8s"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff6b81"/></g></g>
       </g>
-    <g clip-path="url(#scrClip3)"><g transform="translate(240,250)"><g class="m-float f4"><path d="M0 7 C-14 -3 -9 -14 -3 -11.5 C-1.2 -10.6 0 -8.8 0 -7.5 C0 -8.8 1.2 -10.6 3 -11.5 C9 -14 14 -3 0 7 Z" fill="#ff3b5c"/></g></g></g></svg></figure>
+    </svg></figure>
       <div class="pts">
-        <div class="opt">$ tapsterctl tap -w 40 -p 500 -n 4</div>
-        <div><b>-n 4</b> &nbsp;four taps, then stop (0 = endless)</div>
-        <div><b>-p 500</b> &nbsp;one tap every 500 ms = 2 per second</div>
+        <div class="opt">$ tapsterctl tap -w 40 -p 400 -n 8</div>
+        <div><b>-n 8</b> &nbsp;eight taps, then stop (0 = endless)</div>
+        <div><b>-p 400</b> &nbsp;one tap every 400 ms = 2.5 per second</div>
         <div><b>-w 40</b> &nbsp;each tap holds the tip down 40 ms</div>
       </div>
     </div>
@@ -537,7 +576,7 @@
   </section>
 
   <!-- LATENCY SETUP (figure from the docs) -->
-  <section class="scene" data-id="closed-loop" data-say="{{SAY:closed-loop}}" data-t="12" data-cap="For latency, close the loop. The clicker now taps the display of the very computer that sent the command. That computer sees both ends: the tap going out and the touch event coming back.">
+  <section class="scene" data-id="closed-loop" data-click="1.72:4" data-say="{{SAY:closed-loop}}" data-t="12" data-cap="For latency, close the loop. The clicker now taps the display of the very computer that sent the command. That computer sees both ends: the tap going out and the touch event coming back.">
     <h1>Mode 2: latency measurement<small>closed loop: the same host taps and listens</small></h1>
     <div class="docrow"><figure class="docfig"><svg class="diagram" viewBox="-26 0 506 362" role="img" aria-labelledby="heroT1">
       <title id="heroT1">Closed loop: the host sends a tap command to the dongle. The clicker touches the like button on the display of the same host. The display gets its video from the host over HDMI and sends the touch event back to the host over USB HID, and the program calculates the latency.</title>
@@ -674,14 +713,16 @@
   </section>
 
   <!-- 8 OUTRO -->
-  <section class="scene" data-id="outro" data-say="{{SAY:outro}}" data-t="7" data-cap="One screen clicker, an RP2040-Zero, a level converter and some wire. Open hardware, open software. Links below.">
+  <section class="scene" data-id="outro" data-say="{{SAY:outro}}" data-t="11" data-cap="One screen clicker, an RP2040-Zero, a level converter and some wire. Open hardware, open software. Links below.">
     <h1>Build your own</h1>
-    <div style="font-size:32px;line-height:1.9;margin-top:40px">
-      <div class="fade" style="animation-delay:.5s">▸ automatic screen clicker</div>
-      <div class="fade" style="animation-delay:1.1s">▸ RP2040-Zero</div>
-      <div class="fade" style="animation-delay:1.7s">▸ 4-channel level converter + thin wire</div>
-      <div class="fade" style="animation-delay:3s;color:var(--acc);margin-top:30px;font-weight:700">hackboxguy.github.io/tapster</div>
+    <!-- the delays follow the narration: each part appears when it is named -->
+    <div class="parts">
+      <figure class="fade" style="animation-delay:1.9s"><img src="{{IMG:stock2.jpg}}" alt="" style="object-fit:contain;background:#fff"><figcaption>automatic<br>screen clicker</figcaption></figure>
+      <figure class="fade" style="animation-delay:3s"><img src="{{IMG:part_rp2040.jpg}}" alt=""><figcaption>RP2040-Zero<br>board</figcaption></figure>
+      <figure class="fade" style="animation-delay:4.9s"><img src="{{IMG:part_converter.jpg}}" alt=""><figcaption>4-channel<br>level converter</figcaption></figure>
+      <figure class="fade" style="animation-delay:5.9s"><img src="{{IMG:part_wire.jpg}}" alt=""><figcaption>some<br>thin wire</figcaption></figure>
     </div>
+    <div class="fade" style="animation-delay:9.5s;color:var(--acc);margin-top:26px;font-size:32px;font-weight:700;text-align:center">hackboxguy.github.io/tapster</div>
   </section>
 
   <div id="cap"></div><div id="bar"></div>
@@ -771,7 +812,7 @@ function el(tag, attrs, parent, text) {
   g = G(); msg(g, 4, 5, Y[6], 'IRQ → IRQ thread'); tl(g, Y[6], 't = 26.86 ms'); act(g, 5, Y[6] - 4, Y[9] + 6); badge(g, 176, Y[6], 7);
   steps.push([g, '26.86 ms', 'The touch driver IRQ thread starts (0.02 ms after INT).', 'SoC → touch driver', 'driver trace: thread time']);
   // 8 I2C read request + data
-  g = G(); msg(g, 5, 3, Y[7], 'I²C read (via SoC, FPDLink)', { c: '#f47230' }); act(g, 3, Y[7] - 4, Y[8] + 4, '#f9b48f');
+  g = G(); msg(g, 5, 3, Y[7], 'I²C read (via SoC, SerDes link)', { c: '#f47230' }); act(g, 3, Y[7] - 4, Y[8] + 4, '#f9b48f');
   msg(g, 3, 5, Y[8], 'touch report (coordinates)', { c: '#f47230' }); tl(g, Y[8], 't = 33.99 ms'); badge(g, 176, Y[7], 8);
   el('text', { x: X(5) + 14, y: Y[7] + 32, 'font-size': 12, 'font-weight': 700, fill: '#c25a1c' }, g, 'I²C 7.13 ms');
   steps.push([g, '26.86 → 33.99 ms', 'The driver reads the touch report over I²C. Now the coordinates are known.', 'touch driver ↔ controller', 'driver trace: read time']);
@@ -813,6 +854,7 @@ function el(tag, attrs, parent, text) {
 })();
 </script>
 <script>
+const TAPS = {{DATA:down}};   // measured latency of each tap in ms, filled in by build.py
 const stage = document.getElementById('stage'), scenes = [...document.querySelectorAll('.scene')];
 const cap = document.getElementById('cap'), bar = document.getElementById('bar');
 let cur = -1, t0 = 0, paused = false, raf = 0, timers = [];
@@ -834,14 +876,28 @@ const fns = {
       if (k < 1) requestAnimationFrame(step);
     })(performance.now());
   },
-  hist(sc) {                        // 500 uniform samples in 30.0–38.9 ms, 0.5 ms bins
+  hook(sc) {                        // cold open: count up to 34 ms in slow motion, from the first ripple
+    const num = sc.querySelector('#hookNum'), fill = sc.querySelector('#hookBar');
+    const start = performance.now() + 900, dur = 1700;
+    (function step(now) {
+      if (scenes[cur] !== sc) return;
+      const k = Math.max(0, Math.min(1, (now - start) / dur));
+      num.textContent = Math.round(34 * k) + ' ms'; fill.style.width = k * 100 + '%';
+      if (k < 1) requestAnimationFrame(step);
+    })(performance.now());
+  },
+  hist(sc) {                        // the 500 measured taps (TAPS, from ../auto-clicker/data.json) in recorded order, 0.5 ms bins
     const c = sc.querySelector('#hist'), g = c.getContext('2d'), bins = new Array(18).fill(0);
+    const bin = v => Math.max(0, Math.min(17, Math.floor((v - 30) / 0.5)));
+    const all = new Array(18).fill(0); TAPS.forEach(v => all[bin(v)]++);
+    const max = Math.max(...all) * 1.08, sorted = [...TAPS].sort((x, y) => x - y), N = TAPS.length;
+    const per = Math.max(1, Math.round(N / 250));
     let n = 0;
     (function step() {
       if (scenes[cur] !== sc) return;
-      for (let i = 0; i < 2 && n < 500; i++, n++) bins[Math.min(17, Math.floor((Math.random() * 8.9) / 0.5))]++;
+      for (let i = 0; i < per && n < N; i++, n++) bins[bin(TAPS[n])]++;
       g.clearRect(0, 0, c.width, c.height);
-      const x0 = 60, w = (c.width - x0 - 20) / 26, base = 320, max = 45;   // axis 27–40 ms
+      const x0 = 60, w = (c.width - x0 - 20) / 26, base = 320;   // axis 27–40 ms
       g.strokeStyle = '#3a4452'; g.lineWidth = 2; g.beginPath(); g.moveTo(x0, base); g.lineTo(c.width - 20, base); g.stroke();
       g.fillStyle = '#8b96a5'; g.font = '20px system-ui'; g.textAlign = 'center';
       for (let ms = 27; ms <= 40; ms++) g.fillText(ms, x0 + (ms - 27) * 2 * w, base + 28);
@@ -849,9 +905,9 @@ const fns = {
       g.fillStyle = '#ffb020';
       bins.forEach((b, i) => { const h = b / max * 280; g.fillRect(x0 + (6 + i) * w + 2, base - h, w - 4, h); });
       g.fillStyle = '#e8ecf1'; g.font = '700 30px system-ui'; g.textAlign = 'left';
-      g.fillText(n + ' / 500 taps', x0, 34);
-      if (n >= 500) { g.textAlign = 'right'; g.fillText('min 30.0 · median 34.1 · max 38.9 ms', c.width - 20, 34); }
-      if (n < 500) requestAnimationFrame(step);
+      g.fillText(n + ' / ' + N + ' taps', x0, 34);
+      if (n >= N) { g.textAlign = 'right'; g.fillText(`min ${sorted[0].toFixed(1)} · median ${sorted[N >> 1].toFixed(1)} · max ${sorted[N - 1].toFixed(1)} ms`, c.width - 20, 34); }
+      if (n < N) requestAnimationFrame(step);
     })();
   }
 };
@@ -894,6 +950,7 @@ function speak(text) {
 function hush() { spToken++; speaking = false; clearTimeout(spGuard); if (synth) synth.cancel(); duck(); }
 
 /* ---------- background music (generated live with Web Audio, no audio file) ---------- */
+const MUSIC = 0.7, MUSIC_UNDER_VOICE = 0.12;   // music level in pauses and while the narrator speaks
 let ac = null, mGain = null, padIn = null, arpIn = null, mTimer = 0, nextChord = 0, chordN = 0;
 const BEAT = 60 / 84, CHORDS = [[45, [57, 60, 64, 71]], [41, [53, 57, 60, 64]], [48, [55, 60, 64, 67]], [43, [55, 59, 62, 64]]];
 const hz = m => 440 * Math.pow(2, (m - 69) / 12);
@@ -918,13 +975,28 @@ function graph() {            // pad -> lowpass, arpeggio -> echo, everything ->
   arpIn = ac.createGain(); const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = BEAT * 0.75; fb.gain.value = 0.35;
   arpIn.connect(mGain); arpIn.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(mGain);
 }
-window.renderMusic = async (seconds, ducks) => {   // offline render for "build.py --mp4": base64 of 16-bit mono PCM at 44.1 kHz
+function audio() { if (!ac) { ac = new (window.AudioContext || window.webkitAudioContext)(); graph(); } return ac; }
+function tapNote(t, dest) {      // the sound of one tap: a short, soft "tock"
+  const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'sine'; o.frequency.setValueAtTime(520, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.07);
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.22, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.13);
+  o.connect(g); g.connect(dest); o.start(t); o.stop(t + 0.15);
+  const o2 = ac.createOscillator(), g2 = ac.createGain();
+  o2.type = 'triangle'; o2.frequency.value = 2100; g2.gain.setValueAtTime(0.05, t); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.025);
+  o2.connect(g2); g2.connect(dest); o2.start(t); o2.stop(t + 0.03);
+}
+function tap() {                 // called when a tap lands in an animation (scene attribute data-click)
+  if (RENDER) (window.__clicks = window.__clicks || []).push(performance.now() / 1000);   // build.py --mp4 adds them to the sound track
+  else if (musicOn || voiceOn) { audio().resume(); tapNote(ac.currentTime + 0.01, ac.destination); }
+}
+window.renderMusic = async (seconds, ducks, clicks, withMusic) => {   // offline render for "build.py --mp4": base64 of 16-bit mono PCM at 44.1 kHz
   const live = [ac, mGain, padIn, arpIn, nextChord, chordN];
   ac = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100); graph();
-  mGain.gain.setValueAtTime(0, 0); mGain.gain.linearRampToValueAtTime(0.7, 1.5);
-  ducks.forEach(([a, b]) => { mGain.gain.setTargetAtTime(0.28, a, 0.4); mGain.gain.setTargetAtTime(0.7, b, 0.4); });   // quieter under the narrator
+  mGain.gain.setValueAtTime(0, 0); mGain.gain.linearRampToValueAtTime(ducks.length && ducks[0][0] < 1.5 ? MUSIC_UNDER_VOICE : MUSIC, Math.min(1.5, ducks.length ? Math.max(0.2, ducks[0][0]) : 1.5));
+  ducks.forEach(([a, b]) => { mGain.gain.setTargetAtTime(MUSIC_UNDER_VOICE, Math.max(0, a - 0.5), 0.15); mGain.gain.setTargetAtTime(MUSIC, b, 0.3); });   // down just before the narrator starts, up again in the pause after
   mGain.gain.setTargetAtTime(0, Math.max(0, seconds - 3), 0.7);
-  nextChord = 0.15; chordN = 0; schedule(seconds);
+  nextChord = 0.15; chordN = 0; if (withMusic) schedule(seconds);
+  (clicks || []).forEach(t => tapNote(t, ac.destination));
   const f = (await ac.startRendering()).getChannelData(0), pcm = new Int16Array(f.length);
   [ac, mGain, padIn, arpIn, nextChord, chordN] = live;
   for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
@@ -932,13 +1004,10 @@ window.renderMusic = async (seconds, ducks) => {   // offline render for "build.
   for (let i = 0; i < u.length; i += 0x8000) str += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
   return btoa(str);
 };
-function duck() { if (mGain) mGain.gain.setTargetAtTime(musicOn ? (speaking ? 0.28 : 0.7) : 0, ac.currentTime, 0.4); }
+function duck() { if (mGain) mGain.gain.setTargetAtTime(musicOn ? (speaking ? MUSIC_UNDER_VOICE : MUSIC) : 0, ac.currentTime, speaking ? 0.15 : 0.3); }
 function music(on) {
   musicOn = on;
-  if (on && !ac) {
-    ac = new (window.AudioContext || window.webkitAudioContext)();
-    graph();
-  }
+  if (on) audio();
   clearInterval(mTimer);
   if (on) { ac.resume(); nextChord = ac.currentTime + 0.15; schedule(); mTimer = setInterval(schedule, 200); }
   duck();
@@ -956,6 +1025,12 @@ function show(i) {
     a.endElement(); timers.push(setTimeout(() => a.beginElement(), a.dataset.at * 1000));
   });
   if (fns[sc.dataset.fn]) fns[sc.dataset.fn](sc);
+  if (sc.dataset.click) {                                        // data-click="a,b,...:period": tap sounds at a, b, ... seconds, repeated every period
+    const [list, per] = sc.dataset.click.split(':'), began = performance.now();
+    list.split(',').forEach(o => (function arm(n) {
+      timers.push(setTimeout(() => { tap(); arm(n + 1); }, began + (+o + n * per) * 1000 - performance.now()));
+    })(0));
+  }
   if (voiceOn) speak(sc.dataset.say || sc.dataset.cap || ''); else hush();
   t0 = performance.now();
 }
