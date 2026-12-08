@@ -1,3 +1,6 @@
 # build output
 /build/
 /firmware/common/test/test_core
+
+# generated from docs/src/video-draft (python3 docs/src/video-draft/build.py)
+/docs/video-draft.html
