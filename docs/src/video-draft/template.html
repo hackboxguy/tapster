@@ -903,8 +903,8 @@ function tone(type, freq, t, dur, vol, att, rel, dest, detune) {
   g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + att); g.gain.setValueAtTime(vol, t + dur - rel); g.gain.linearRampToValueAtTime(0, t + dur);
   o.connect(g); g.connect(dest); o.start(t); o.stop(t + dur + 0.05);
 }
-function schedule() {
-  while (nextChord < ac.currentTime + 0.8) {
+function schedule(until) {
+  while (nextChord < (until || ac.currentTime + 0.8)) {
     const [bass, notes] = CHORDS[chordN++ % CHORDS.length], t = nextChord, len = BEAT * 8;
     tone('sine', hz(bass), t, len, 0.16, 0.06, 0.6, mGain);
     notes.forEach(n => { tone('sawtooth', hz(n), t, len + 1.6, 0.03, 1.3, 1.8, padIn, -7); tone('sawtooth', hz(n), t, len + 1.6, 0.03, 1.3, 1.8, padIn, 7); });
@@ -912,25 +912,43 @@ function schedule() {
     nextChord += len;
   }
 }
+function graph() {            // pad -> lowpass, arpeggio -> echo, everything -> mGain
+  mGain = ac.createGain(); mGain.gain.value = 0; mGain.connect(ac.destination);
+  padIn = ac.createBiquadFilter(); padIn.type = 'lowpass'; padIn.frequency.value = 750; padIn.connect(mGain);
+  arpIn = ac.createGain(); const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = BEAT * 0.75; fb.gain.value = 0.35;
+  arpIn.connect(mGain); arpIn.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(mGain);
+}
+window.renderMusic = async (seconds, ducks) => {   // offline render for "build.py --mp4": base64 of 16-bit mono PCM at 44.1 kHz
+  const live = [ac, mGain, padIn, arpIn, nextChord, chordN];
+  ac = new OfflineAudioContext(1, Math.ceil(seconds * 44100), 44100); graph();
+  mGain.gain.setValueAtTime(0, 0); mGain.gain.linearRampToValueAtTime(0.7, 1.5);
+  ducks.forEach(([a, b]) => { mGain.gain.setTargetAtTime(0.28, a, 0.4); mGain.gain.setTargetAtTime(0.7, b, 0.4); });   // quieter under the narrator
+  mGain.gain.setTargetAtTime(0, Math.max(0, seconds - 3), 0.7);
+  nextChord = 0.15; chordN = 0; schedule(seconds);
+  const f = (await ac.startRendering()).getChannelData(0), pcm = new Int16Array(f.length);
+  [ac, mGain, padIn, arpIn, nextChord, chordN] = live;
+  for (let i = 0; i < f.length; i++) pcm[i] = Math.max(-1, Math.min(1, f[i])) * 32767;
+  const u = new Uint8Array(pcm.buffer); let str = '';
+  for (let i = 0; i < u.length; i += 0x8000) str += String.fromCharCode.apply(null, u.subarray(i, i + 0x8000));
+  return btoa(str);
+};
 function duck() { if (mGain) mGain.gain.setTargetAtTime(musicOn ? (speaking ? 0.28 : 0.7) : 0, ac.currentTime, 0.4); }
 function music(on) {
   musicOn = on;
   if (on && !ac) {
     ac = new (window.AudioContext || window.webkitAudioContext)();
-    mGain = ac.createGain(); mGain.gain.value = 0; mGain.connect(ac.destination);
-    padIn = ac.createBiquadFilter(); padIn.type = 'lowpass'; padIn.frequency.value = 750; padIn.connect(mGain);
-    arpIn = ac.createGain(); const dl = ac.createDelay(1), fb = ac.createGain(); dl.delayTime.value = BEAT * 0.75; fb.gain.value = 0.35;
-    arpIn.connect(mGain); arpIn.connect(dl); dl.connect(fb); fb.connect(dl); dl.connect(mGain);
+    graph();
   }
   clearInterval(mTimer);
   if (on) { ac.resume(); nextChord = ac.currentTime + 0.15; schedule(); mTimer = setInterval(schedule, 200); }
   duck();
 }
-function setVoice(on) { voiceOn = on; window.SEQ_SLOW = on ? 1.9 : 1; if (!on) hush(); }
+function setVoice(on) { voiceOn = on; window.SEQ_SLOW = on ? 1.9 : (window.__seqSlow || 1); if (!on) hush(); }
 
 function show(i) {
   timers.forEach(clearTimeout); timers = [];
   cur = (i + scenes.length) % scenes.length;
+  (window.__timeline = window.__timeline || []).push([scenes[cur].dataset.id, performance.now()]);   // read by build.py --mp4
   scenes.forEach((s, k) => s.classList.toggle('on', k === cur));
   const sc = scenes[cur];
   cap.textContent = sc.dataset.cap;
@@ -943,11 +961,13 @@ function show(i) {
 }
 function tick(now) {
   if (!paused) {
-    const dur = scenes[cur].dataset.t * 1000, k = (now - t0) / dur;
+    const spoken = (window.__sceneDur || {})[scenes[cur].dataset.id];             // length of a narration file (build.py --mp4)
+    const dur = Math.max(scenes[cur].dataset.t * 1000, spoken ? spoken * 1000 + 1100 : 0), k = (now - t0) / dur;
     bar.style.width = ((cur + Math.min(1, k)) / scenes.length * 100) + '%';
     const waiting = voiceOn && (speaking || now - spEnd < 700);          // let the narrator finish first
     if (k >= 1 && !waiting) {
-      if (cur === scenes.length - 1 && (voiceOn || musicOn)) { paused = true; music(false); }   // end of the video: stop instead of looping
+      if (RENDER) { if (cur === lastScene) { paused = true; window.__done = true; } else show(cur + 1); }
+      else if (cur === scenes.length - 1 && (voiceOn || musicOn)) { paused = true; music(false); }   // end of the video: stop instead of looping
       else show(cur + 1);
     }
   } else t0 += now - last;
@@ -971,10 +991,14 @@ const startBox = document.getElementById('start');
 function start(mode) {
   startBox.style.display = 'none';
   setVoice(mode.includes('v')); if (mode.includes('m')) music(true);
-  last = performance.now(); show(+location.hash.slice(1) || 0); requestAnimationFrame(tick);
+  last = performance.now(); show(RENDER && window.__range ? window.__range[0] : +location.hash.slice(1) || 0); requestAnimationFrame(tick);
 }
 startBox.querySelectorAll('button').forEach(b => b.addEventListener('click', () => start(b.dataset.m)));
-if (location.search.includes('end')) {   // debug: skip the start screen, jump every animation to its end state
+const RENDER = /[?&]render\b/.test(location.search), lastScene = RENDER && window.__range ? window.__range[1] : scenes.length - 1;
+if (RENDER) {   // frame-by-frame capture by "build.py --mp4": no start screen, no key hint, no progress bar, stop at the end
+  document.getElementById('hint').style.display = bar.style.display = 'none'; start('');
+}
+if (/[?&]end\b/.test(location.search)) {   // debug: skip the start screen, jump every animation to its end state
   document.head.insertAdjacentHTML('beforeend', '<style>*{animation-delay:-30s!important}</style>'); start('');
 }
 </script>

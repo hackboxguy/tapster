@@ -28,6 +28,25 @@ To add a scene, copy a similar one, give it a new `data-id` and add a `## <id>` 
 The fire-and-forget, closed-loop, wiring and sequence figures are copies from
 `../auto-clicker/template.html`. A change there does not arrive here automatically.
 
+## MP4 file for upload
+
+    python3 docs/src/video-draft/build.py --mp4                    # writes docs/video-draft.mp4 (1080p, 30 fps)
+    python3 docs/src/video-draft/build.py --mp4 --scenes 4-5       # only scenes 4 and 5, for a quick check
+    python3 docs/src/video-draft/build.py --mp4 --narration voice/ # with a spoken track
+
+This needs Chromium (or Chrome) and ffmpeg. A headless browser plays the page on a
+simulated clock and every frame goes to ffmpeg, so the result does not depend on the
+speed of the computer. A full render takes several minutes. The MP4 is not kept in git.
+
+- The music is the same as in the page. `--no-music` leaves it out.
+- The browser voice cannot be recorded this way. For a spoken track, record (or generate)
+  one audio file per scene and name it after the scene id: `intro.wav`, `hack.mp3`, ...
+  (the ids are the headings of `narration.md`). Give the directory to `--narration`.
+  A scene stays on screen until its file has ended, and the music gets quieter under it.
+  Scenes without a file keep their normal length.
+- `--height 720`, `--height 1440` or `--height 2160` change the size; `--fps` the frame rate.
+- `build.py --help` lists all options.
+
 ## Playing and recording
 
 - Start screen: voice + music, voice only, music only or silent.
