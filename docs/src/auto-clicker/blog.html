@@ -192,8 +192,43 @@ main.blog .scen-fig { max-width: 640px; margin: 16px auto; }
 
 <section id="build">
   <h2>Build your own</h2>
-  <p>Parts: one automatic screen clicker, an RP2040-Zero, a 4-channel BSS138 level-converter board and some thin wire. On the host side you need Linux with access to <code>/dev/input</code>. A run looks like this:</p>
-<pre><code>tapsterctl init                                   <span class="c"># arm the clicker: "tip 0: armed (verified)"</span>
+  <p>Parts: one automatic screen clicker, an RP2040-Zero, a 4-channel BSS138 level-converter board and some thin wire. On the host side you need Linux with access to <code>/dev/input</code>. The wiring is in the <a href="auto-clicker.html">reference manual</a>; the software takes four steps.</p>
+
+  <h3>1. Build the firmware</h3>
+  <p>The dongle runs <a href="https://github.com/hackboxguy/usbnic">usbnic</a> with its <code>tapster</code> app. There are no release images yet, so build it from source. You need the ARM GCC toolchain with newlib, CMake, Ninja and git:</p>
+<pre><code><span class="c"># Debian / Ubuntu / Raspberry Pi OS</span>
+sudo apt install git cmake ninja-build gcc g++ \
+     gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib
+<span class="c"># Arch</span>
+sudo pacman -S git cmake ninja gcc arm-none-eabi-gcc arm-none-eabi-newlib
+
+git clone https://github.com/hackboxguy/usbnic.git
+cd usbnic
+git submodule update --init                       <span class="c"># pico-sdk, TinyUSB, lwIP (not --recursive)</span>
+git -C third_party/pico-sdk submodule update --init --depth 1 lib/mbedtls
+make APP=tapster BOARD=rp2040-zero
+<span class="c"># -&gt; out/usbnic-tapster-rp2040-zero-&lt;version&gt;.uf2   first install</span>
+<span class="c"># -&gt; out/usbnic-tapster-rp2040-zero-&lt;version&gt;.fw    later updates</span></code></pre>
+  <p>The first build also compiles <code>picotool</code> once, so it takes a few minutes.</p>
+
+  <h3>2. Flash it the first time</h3>
+  <p>Hold the <b>BOOT</b> button of the RP2040-Zero while you plug it in (or hold BOOT and tap RESET). The board appears as a USB drive named <code>RPI-RP2</code>. Then, from the usbnic directory:</p>
+<pre><code><span class="c"># mounts the drive with sudo and copies the image</span>
+make flash UF2=out/usbnic-tapster-rp2040-zero-&lt;version&gt;.uf2</code></pre>
+  <p>Copying the <code>.uf2</code> file to the <code>RPI-RP2</code> drive with a file manager does the same. The board restarts and is now two USB devices in one: a HID device for <code>tapsterctl</code> and a USB network adapter with a web page at <a href="http://tapster.usb/">http://tapster.usb/</a>. Neither needs a driver on Linux or Windows. On the page you can arm the tip and tap by hand.</p>
+  <p>Later updates need no button: open the page's system view (the gear icon) and upload the <code>.fw</code> file, or run <code>make flash</code> or <code>tools/fwupdate.py out/&lt;file&gt;.fw</code>. The new firmware starts on trial. If nobody talks to it within 120 s, the dongle goes back to the old one. The tip is always switched off before a restart.</p>
+
+  <h3>3. Build the host tool</h3>
+<pre><code>sudo apt install libhidapi-dev pkg-config         <span class="c"># Arch: sudo pacman -S hidapi pkgconf</span>
+git clone https://github.com/hackboxguy/tapster.git
+cd tapster
+cmake -S host -B build/host &amp;&amp; cmake --build build/host -j
+sudo tools/install-udev.sh                        <span class="c"># HID access without root</span>
+build/host/tapsterctl info                        <span class="c"># the dongle answers</span></code></pre>
+
+  <h3>4. Measure</h3>
+  <p>With the tip clipped onto the screen, a run looks like this:</p>
+<pre><code>tapsterctl init                                  <span class="c"># arm the clicker: "tip 0: armed (verified)"</span>
 tapsterctl latency --evdev=/dev/input/eventX -w 40 -n 500 --csv=result.csv
 <span class="c"># taps 500, touches matched 500, missed 0</span>
 <span class="c"># tip down -&gt; touch down   min 30.01  median 34.13  p95 38.07  max 38.87 ms</span></code></pre>
