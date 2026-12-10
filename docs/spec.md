@@ -202,7 +202,7 @@ write) and the single-tip wiring never changes when tips are added.
 | MCU_PULSE | **GP29** | underside pads (carrier board) | input; GP29 also ADC3 |
 | PROBE out | **GP15** | | scope trigger (was Pi GPIO7) |
 | INT in | **GP26** | | touch controller interrupt (was Pi GPIO17) |
-| Photodiode | GP27 (ADC1) | | future |
+| Photodiode | GP27 (ADC1) | | planned, see [photodiode-plan.md](photodiode-plan.md) |
 | Tip 5 V enable | GP28 | | future, load switch on carrier board |
 | Status LED | GP16 | | on-board WS2812 |
 
@@ -627,6 +627,7 @@ or hold BOOT while plugging in.
 | M4 | multi-tip (5), sequences, `MCU_PULSE` readback; carrier board |
 | M5 | Android library + demo app; Windows build of libtapster/tapsterctl |
 | M6 | br-wrapper package; touch-tester backend |
+| M7 | photodiode input, touch-to-photon latency: plan in [photodiode-plan.md](photodiode-plan.md) |
 
 ---
 
